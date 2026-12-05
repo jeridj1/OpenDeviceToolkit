@@ -108,6 +108,25 @@ The repository is the authoritative project memory. Important requirements and d
 - [x] Protocol decoding (ProtocolDetector, UartAnalyzer, ProtocolDecoder)
 - [x] Complete device-specific knowledge cards (PinoutDatabase with 10+ chip pinouts)
 
+### Future - Adaptive Instrumentation and Goal-Directed Investigation
+
+The RP2040/Pico bridge should evolve from a collection of guided protocol modes into a programmable instrument directed by the Research Engine.
+
+- [ ] Define a stable host-to-Pico control protocol for mode selection, pin configuration, capture, measurement, and results
+- [ ] Generate or select compatible Pico firmware/configurations from an investigation plan
+- [ ] Maintain an explicit target-test-point ↔ Pico-pin wiring map
+- [ ] Provide wiring diagrams and connection checklists for each experiment
+- [ ] Add electrical preflight checks for voltage limits, direction, contention, ground reference, and required interface circuitry
+- [ ] Support passive signal observation before active probing wherever practical
+- [ ] Run adaptive UART, SPI, I2C, GPIO, timing, and other supported experiments based on prior evidence
+- [ ] Feed captures and measurements into hypothesis ranking and next-experiment selection
+- [ ] Report what was confirmed, what remains uncertain, what additional hardware is needed, and what the deepest justified investigation found
+- [ ] Design optional protected switching/multiplexer fixtures for future automated routing and pin exploration
+
+The operator should be able to state an outcome rather than prescribe every low-level step. ODT plans the investigation, explains required physical connections, configures the instrument, conducts approved tests, and reports the best-supported capabilities and limitations. Automatic discovery of arbitrary physical wiring requires suitable fixture hardware; it is not a software-only feature.
+
+---
+
 ### 1.0 - Stable Workbench [NOT STARTED]
 - [ ] Polished UI
 - [ ] Complete documentation
