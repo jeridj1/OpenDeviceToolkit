@@ -48,6 +48,11 @@ Autonomy is a core design goal, not a claim that every capability already exists
 - **Pinout database** known chip pinouts for STM32F103, RP2040, ESP32, ATmega328P, Snapdragon 855, nRF52840, SAMD21, STM32F407, ESP8266, CH32V003
 - **Multi-mode controller** GPIO, UART, SPI, I2C, SWD, JTAG, CMSIS-DAP, logic analyzer, OneWire, CAN
 
+#### Intended adaptive instrumentation (future capability)
+The Pico is intended to become a reconfigurable physical instrument controlled by ODT, not just a fixed-purpose adapter. Given an investigation objective and a known physical wiring map, ODT should be able to generate or select suitable Pico firmware, configure supported pins and protocol engines, collect measurements or traffic, and feed the results back into its research loop. It should choose the next experiment based on evidence and report required connections, missing equipment, electrical constraints, uncertainty, and risk.
+
+The operator will still need to make the physical connections unless a suitable switching or fixture system is installed. Software cannot infer arbitrary wire-to-test-point connections by magic. Automatic pin discovery requires appropriate sensing, multiplexing, protection, and fixture hardware. The Pico's voltage limits, pin capabilities, timing, and peripheral resources must be checked before driving a target. This is a design goal, not a claim that autonomous firmware generation or unrestricted probing is already implemented.
+
 #### Safety infrastructure
 - **OperationGuard** centralized safety gate for all state-changing operations
 - **OperationRisk classification** ReadOnly, StateChange, PersistentWrite
