@@ -65,6 +65,12 @@ The initial research instrument is an RP2040-based multifunction bridge. The abs
 
 Candidate capabilities include protected GPIO, voltage measurement, digital capture, UART, I2C, SPI, CMSIS-DAP/SWD, JTAG, and other interfaces supported by the physical instrument. Unknown signals should be captured as evidence before being interpreted as fact.
 
+The bridge is intended to be dynamically configured by ODT. For a given objective, ODT should determine which instrument functions and pin assignments are appropriate, generate or select matching Pico firmware, deploy it, run controlled measurements or protocol experiments, retrieve results, and use those results to choose subsequent tests. The Pico firmware should expose a well-defined command/control protocol so ODT can reconfigure modes without relying on ad hoc code generation for every experiment.
+
+A key workflow is **objective → wiring plan → electrical preflight → firmware/configuration → experiment → captured evidence → updated hypothesis → next experiment**. ODT should maintain a mapping between physical target test points and Pico pins. Initially, the operator supplies or confirms this mapping and makes the connections. Automatic physical pin discovery is only possible with additional fixture hardware such as protected multiplexers, switching, or identification circuitry; the software must never pretend it knows an unobserved connection.
+
+Before enabling outputs, ODT must check known voltage limits, pin direction, contention risk, shared ground requirements, and whether the selected Pico and any interface circuitry support the requested electrical levels. It should begin with passive observation where practical and avoid driving unknown pins until the operator has approved a justified test. The bridge is not a universal instrument: its actual capabilities are bounded by the Pico model, firmware, attached protection/level-shifting/measurement circuitry, wiring, and signal requirements.
+
 The bridge is not merely a programmer adapter. It is intended to become an instrument that lets ODT observe, test, and characterize unfamiliar hardware.
 
 ## Device abstraction
