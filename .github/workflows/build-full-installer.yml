@@ -70,16 +70,25 @@ jobs:
 
     - name: Create appsettings.json with bundled ADB path
       run: |
-        $appSettings = @'
-        {
-          "Workspace": { "Root": "D:\\OpenDeviceToolkit" },
-          "Adb": { "CustomPath": ".\\tools\\platform-tools", "SearchPaths": [""], "Enabled": true },
-          "Logging": { "Enabled": true, "Level": "Info", "RetentionDays": 30 },
-          "Voice": { "Enabled": true, "Rate": 0, "Volume": 100, "ConfidenceThreshold": 0.7 },
-          "Research": { "Enabled": true, "MaxConcurrentSearches": 3, "TimeoutSeconds": 30 }
+        # Keys must match AppConfig's JsonPropertyName schema (camelCase).
+        # A "D:\OpenDeviceToolkit" root would fail on machines without a D: drive,
+        # so the default workspace lives under the user's Documents folder.
+        $installDir = 'C:\Program Files\OpenDeviceToolkit'
+        $config = [ordered]@{
+          workspace = [ordered]@{
+            rootPath = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OpenDeviceToolkit')
+          }
+          adb = [ordered]@{
+            customPath = (Join-Path $installDir 'tools\platform-tools')
+            searchPaths = @()
+          }
+          logging = [ordered]@{ logLevel = 'Info'; retentionDays = 30 }
+          voice = [ordered]@{ enabled = $false; rate = 0; volume = 100 }
+          research = [ordered]@{ enableOnlineSearch = $true; maxSearchResults = 10; searchTimeoutSeconds = 30 }
         }
-        '@
-        [IO.File]::WriteAllText("$PWD/installer/OpenDeviceToolkit/appsettings.json", $appSettings)
+        $config | ConvertTo-Json -Depth 6 |
+          Set-Content -Path (Join-Path $PWD 'installer/OpenDeviceToolkit/appsettings.json') -Encoding UTF8
+        Get-Content (Join-Path $PWD 'installer/OpenDeviceToolkit/appsettings.json')
 
     - name: Create install script
       run: |

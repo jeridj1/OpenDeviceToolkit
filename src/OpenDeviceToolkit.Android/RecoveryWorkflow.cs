@@ -90,9 +90,11 @@ public sealed class RecoveryWorkflow
         if (!validated)
             return Final(phases, validated, backupCreated, false, false, "Firmware not verified; workflow stopped before any write.");
 
-        // Phase 4: back up recoverable state (recorded; real backup is the caller's job).
-        backupCreated = true;
-        phases.Add(new RecoveryPhase("Backup state", "Backup step recorded (no-op in workflow core).", Success: true));
+        // Phase 4: back up recoverable state. This workflow core has no device
+        // access, so it must not claim a backup exists. A real backup provider
+        // (adb pull of /sdcard, vendor tool, etc.) has to be bound by the caller.
+        backupCreated = false;
+        phases.Add(new RecoveryPhase("Backup state", "No backup provider is bound: no device data was copied. Back up the device before running the write phase.", Success: true));
 
         // Phase 5: guarded operation (no-op without explicit confirmation).
         var plan = new PlannedOperation(

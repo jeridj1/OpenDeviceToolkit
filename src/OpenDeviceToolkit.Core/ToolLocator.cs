@@ -6,7 +6,8 @@ namespace OpenDeviceToolkit.Core;
 public sealed record ToolInfo(string Name, string? Path, bool Found, string? Version = null);
 
 /// <summary>
-/// Locates executable tools in the workspace, common directories, and system PATH.
+/// Locates executable tools in the workspace, common Android SDK locations
+/// (Windows, Linux and macOS), and the system PATH.
 /// </summary>
 public sealed class ToolLocator
 {
@@ -29,210 +30,197 @@ public sealed class ToolLocator
     /// <returns>A <see cref="ToolInfo"/> object with the tool's path and status.</returns>
     public ToolInfo Find(string executableName)
     {
-        // First, check if a custom path is configured
-        if (!string.IsNullOrWhiteSpace(_adbConfig?.CustomPath))
+        foreach (var candidate in EnumerateCandidates(executableName))
         {
-            var customPath = Path.Combine(_adbConfig.CustomPath, executableName);
-            if (OperatingSystem.IsWindows() && !customPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                customPath += ".exe";
-            }
-            if (File.Exists(customPath))
-            {
-                return new ToolInfo(executableName, customPath, true);
-            }
-        }
-
-        // Generate candidate names (add .exe on Windows if not present)
-        var names = GetExecutableNames(executableName);
-
-        // Search in workspace Tools directory and subdirectories
-        var workspaceCandidates = GetWorkspaceCandidates(executableName, names);
-        foreach (var candidate in workspaceCandidates)
-        {
-            if (File.Exists(candidate))
-            {
+            if (PlatformPaths.IsExecutableFile(candidate))
                 return new ToolInfo(executableName, candidate, true);
-            }
-        }
-
-        // Search in configured ADB search paths (relative to workspace Tools)
-        var configPathCandidates = GetConfigPathCandidates(executableName, names);
-        foreach (var candidate in configPathCandidates)
-        {
-            if (File.Exists(candidate))
-            {
-                return new ToolInfo(executableName, candidate, true);
-            }
-        }
-
-        // Search in common Android SDK locations
-        var sdkCandidates = GetSdkCandidates(executableName, names);
-        foreach (var candidate in sdkCandidates)
-        {
-            if (File.Exists(candidate))
-            {
-                return new ToolInfo(executableName, candidate, true);
-            }
-        }
-
-        // Search in system PATH
-        var pathCandidates = GetPathCandidates(executableName, names);
-        foreach (var candidate in pathCandidates)
-        {
-            if (File.Exists(candidate))
-            {
-                return new ToolInfo(executableName, candidate, true);
-            }
         }
 
         return new ToolInfo(executableName, null, false);
     }
 
-    /// <summary>
-    /// Gets the executable names to search for (adds .exe extension on Windows).
-    /// </summary>
-    private string[] GetExecutableNames(string executableName)
+    /// <summary>Every path that will be probed for a tool, in priority order.</summary>
+    public IEnumerable<string> EnumerateCandidates(string executableName)
     {
-        if (OperatingSystem.IsWindows() && !executableName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        var names = GetExecutableNames(executableName);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var name in names)
         {
-            return new[] { executableName, executableName + ".exe" };
+            // 1. Explicitly configured directory (absolute or relative to the install directory).
+            if (!string.IsNullOrWhiteSpace(_adbConfig?.CustomPath))
+            {
+                foreach (var configured in ExpandConfiguredPath(_adbConfig.CustomPath))
+                {
+                    var candidate = Path.Combine(configured, name);
+                    if (seen.Add(candidate))
+                        yield return candidate;
+                }
+            }
+
+            // 2. Workspace Tools directory and common layouts.
+            foreach (var basePath in GetWorkspaceBasePaths())
+            {
+                var candidate = Path.Combine(basePath, name);
+                if (seen.Add(candidate))
+                    yield return candidate;
+            }
+
+            // 3. Configured search paths (relative to the workspace Tools directory).
+            foreach (var searchPath in _adbConfig?.SearchPaths ?? new List<string>())
+            {
+                if (string.IsNullOrWhiteSpace(searchPath))
+                    continue;
+
+                var fullPath = Path.IsPathRooted(searchPath)
+                    ? searchPath
+                    : Path.Combine(_workspace.Tools, searchPath);
+                var candidate = Path.Combine(fullPath, name);
+                if (seen.Add(candidate))
+                    yield return candidate;
+            }
+
+            // 4. Common Android SDK locations for this platform.
+            foreach (var basePath in GetSdkBasePaths())
+            {
+                foreach (var subPath in GetSdkSubPaths())
+                {
+                    var directory = Path.Combine(basePath, subPath);
+                    var candidate = Path.Combine(directory, name);
+                    if (seen.Add(candidate))
+                        yield return candidate;
+                }
+            }
+
+            // 5. System PATH.
+            foreach (var directory in GetPathDirectories())
+            {
+                var candidate = Path.Combine(directory, name);
+                if (seen.Add(candidate))
+                    yield return candidate;
+            }
         }
+    }
+
+    /// <summary>
+    /// Gets the executable names to search for (adds .exe on Windows).
+    /// </summary>
+    private static string[] GetExecutableNames(string executableName)
+    {
+        if (string.IsNullOrWhiteSpace(executableName))
+            throw new ArgumentException("A tool name is required.", nameof(executableName));
+
+        if (PlatformPaths.IsWindows && !executableName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return new[] { executableName, executableName + ".exe" };
+
         return new[] { executableName };
     }
 
-    /// <summary>
-    /// Generates candidate paths in the workspace Tools directory.
-    /// </summary>
-    private IEnumerable<string> GetWorkspaceCandidates(string executableName, string[] names)
+    private IEnumerable<string> GetWorkspaceBasePaths()
     {
-        var basePaths = new[]
-        {
-            _workspace.Tools,
-            Path.Combine(_workspace.Tools, "platform-tools"),
-            Path.Combine(_workspace.Tools, "adb"),
-            Path.Combine(_workspace.Tools, "fastboot"),
-            Path.Combine(_workspace.Tools, "bin")
-        };
+        yield return _workspace.Tools;
+        yield return Path.Combine(_workspace.Tools, "platform-tools");
+        yield return Path.Combine(_workspace.Tools, "adb");
+        yield return Path.Combine(_workspace.Tools, "fastboot");
+        yield return Path.Combine(_workspace.Tools, "bin");
 
-        foreach (var basePath in basePaths)
-        {
-            foreach (var name in names)
-            {
-                yield return Path.Combine(basePath, name);
-            }
-        }
+        // Tools bundled next to the executable (installer layout).
+        var baseDirectory = AppContext.BaseDirectory;
+        yield return Path.Combine(baseDirectory, "tools");
+        yield return Path.Combine(baseDirectory, "tools", "platform-tools");
     }
 
-    /// <summary>
-    /// Generates candidate paths from configured ADB search paths.
-    /// </summary>
-    private IEnumerable<string> GetConfigPathCandidates(string executableName, string[] names)
+    private static IEnumerable<string> ExpandConfiguredPath(string configured)
     {
-        if (_adbConfig?.SearchPaths == null || _adbConfig.SearchPaths.Count == 0)
-        {
+        var trimmed = configured.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
             yield break;
-        }
 
-        foreach (var searchPath in _adbConfig.SearchPaths)
+        yield return Path.IsPathRooted(trimmed)
+            ? Path.GetFullPath(trimmed)
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, trimmed));
+
+        // A relative Windows-style path ("tools\\platform-tools") should also work on Unix.
+        if (!PlatformPaths.IsWindows && trimmed.Contains('\\'))
         {
-            var fullPath = Path.Combine(_workspace.Tools, searchPath);
-            if (!Directory.Exists(fullPath))
-            {
-                continue;
-            }
-
-            foreach (var name in names)
-            {
-                yield return Path.Combine(fullPath, name);
-            }
+            var normalized = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, trimmed.Replace('\\', Path.DirectorySeparatorChar)));
+            yield return normalized;
         }
     }
 
     /// <summary>
-    /// Generates candidate paths in common Android SDK locations.
+    /// Common Android SDK roots for the current platform, including the
+    /// ANDROID_HOME / ANDROID_SDK_ROOT environment variables.
     /// </summary>
-    private IEnumerable<string> GetSdkCandidates(string executableName, string[] names)
+    public static IReadOnlyList<string> GetSdkBasePaths()
     {
-        // Common SDK locations on Windows
-        var sdkBasePaths = new[]
+        var paths = new List<string>();
+        var home = PlatformPaths.HomeDirectory;
+
+        void Add(string? value)
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Android", "android-sdk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Android", "android-sdk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Android", "android-sdk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".android", "sdk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "Local", "Android", "android-sdk"),
-            // Common custom locations
-            "C:\\Android\\sdk",
-            "D:\\Android\\sdk",
-            "C:\\Program Files\\Android\\android-sdk",
-            "C:\\Program Files (x86)\\Android\\android-sdk"
-        };
-
-        var sdkSubPaths = new[]
-        {
-            "platform-tools",
-            "tools",
-            "tools\\bin",
-            "cmdline-tools\\latest\\bin",
-            "cmdline-tools\\bin"
-        };
-
-        foreach (var basePath in sdkBasePaths)
-        {
-            if (!Directory.Exists(basePath))
-            {
-                continue;
-            }
-
-            foreach (var subPath in sdkSubPaths)
-            {
-                var fullPath = Path.Combine(basePath, subPath);
-                if (!Directory.Exists(fullPath))
-                {
-                    continue;
-                }
-
-                foreach (var name in names)
-                {
-                    yield return Path.Combine(fullPath, name);
-                }
-            }
+            if (!string.IsNullOrWhiteSpace(value) && !paths.Contains(value, StringComparer.Ordinal))
+                paths.Add(value);
         }
+
+        Add(Environment.GetEnvironmentVariable("ANDROID_HOME"));
+        Add(Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"));
+
+        if (PlatformPaths.IsWindows)
+        {
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Android", "android-sdk"));
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Android", "android-sdk"));
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Android", "android-sdk"));
+            Add(Path.Combine(home, "AppData", "Local", "Android", "android-sdk"));
+            Add(@"C:\Android\sdk");
+            Add(@"D:\Android\sdk");
+        }
+        else
+        {
+            // Google platform-tools, Debian/Ubuntu adb packages and common manual installs.
+            Add("/usr/lib/android-sdk");
+            Add("/opt/android-sdk");
+            Add("/opt/android-sdk-linux");
+            Add("/usr/local/lib/android/sdk");
+            Add(Path.Combine(home, "Android", "Sdk"));
+            Add(Path.Combine(home, "android-sdk"));
+            Add(Path.Combine(home, "snap", "android-studio", "common", "android-sdk"));
+        }
+
+        Add(Path.Combine(home, ".android", "sdk"));
+        Add(Path.Combine(home, "Library", "Android", "sdk"));
+
+        return paths;
     }
 
-    /// <summary>
-    /// Generates candidate paths from the system PATH environment variable.
-    /// </summary>
-    private IEnumerable<string> GetPathCandidates(string executableName, string[] names)
+    private static IReadOnlyList<string> GetSdkSubPaths() => new[]
+    {
+        "platform-tools",
+        "tools",
+        Path.Combine("tools", "bin"),
+        Path.Combine("cmdline-tools", "latest", "bin"),
+        Path.Combine("cmdline-tools", "bin")
+    };
+
+    private static IEnumerable<string> GetPathDirectories()
     {
         var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var candidates = new List<string>();
 
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            try
-            {
-                var trimmedDir = directory.Trim();
-                if (string.IsNullOrEmpty(trimmedDir))
-                {
-                    continue;
-                }
+            var trimmed = directory.Trim().Trim('"');
+            if (trimmed.Length == 0)
+                continue;
 
-                foreach (var name in names)
-                {
-                    candidates.Add(Path.Combine(trimmedDir, name));
-                }
-            }
-            catch (ArgumentException)
-            {
-                // Ignore malformed PATH entries
-            }
+            yield return trimmed;
         }
 
-        foreach (var candidate in candidates)
+        // Debian/Ubuntu keep adb in /usr/bin; on macOS a Homebrew install may not be on PATH yet.
+        if (!PlatformPaths.IsWindows)
         {
-            yield return candidate;
+            yield return "/usr/bin";
+            yield return "/usr/local/bin";
+            yield return "/snap/bin";
         }
     }
 
@@ -245,9 +233,7 @@ public sealed class ToolLocator
         var adbTools = new[] { "adb", "fastboot", "adbd", "mke2fs", "e2fsck", "sload_fvb", "abootimg" };
 
         foreach (var tool in adbTools)
-        {
             tools[tool] = Find(tool);
-        }
 
         return tools;
     }

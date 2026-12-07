@@ -1,4 +1,4 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.32526.200
 MinimumVisualStudioVersion = 10.0.40219.1
@@ -9,6 +9,16 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7558}") = "OpenDeviceToolkit.Hardware", "src\OpenDeviceToolkit.Hardware\OpenDeviceToolkit.Hardware.csproj", "{9A19103F-16F7-4668-BE54-9A1E7A4F7558}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "OpenDeviceToolkit.App", "src\OpenDeviceToolkit.App\OpenDeviceToolkit.App.csproj", "{9A19103F-16F7-4668-BE54-9A1E7A4F7559}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{7014367C-32C2-4C49-A28B-AC4AE0179FCA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenDeviceToolkit.Cli", "src\OpenDeviceToolkit.Cli\OpenDeviceToolkit.Cli.csproj", "{9B7B21D5-3AFD-495B-8A08-8E089889F808}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenDeviceToolkit.Voice", "src\OpenDeviceToolkit.Voice\OpenDeviceToolkit.Voice.csproj", "{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenDeviceToolkit.Setup", "src\OpenDeviceToolkit.Setup\OpenDeviceToolkit.Setup.csproj", "{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenDeviceToolkit.Desktop", "src\OpenDeviceToolkit.Desktop\OpenDeviceToolkit.Desktop.csproj", "{91B30265-B59D-4774-9029-9C59DADDE331}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -32,8 +42,30 @@ Global
 		{9A19103F-16F7-4668-BE54-9A1E7A4F7559}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9A19103F-16F7-4668-BE54-9A1E7A4F7559}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9A19103F-16F7-4668-BE54-9A1E7A4F7559}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9B7B21D5-3AFD-495B-8A08-8E089889F808}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9B7B21D5-3AFD-495B-8A08-8E089889F808}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9B7B21D5-3AFD-495B-8A08-8E089889F808}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9B7B21D5-3AFD-495B-8A08-8E089889F808}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33}.Release|Any CPU.Build.0 = Release|Any CPU
+		{91B30265-B59D-4774-9029-9C59DADDE331}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{91B30265-B59D-4774-9029-9C59DADDE331}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{91B30265-B59D-4774-9029-9C59DADDE331}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{91B30265-B59D-4774-9029-9C59DADDE331}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9B7B21D5-3AFD-495B-8A08-8E089889F808} = {7014367C-32C2-4C49-A28B-AC4AE0179FCA}
+		{BF86E9FC-B650-4DA7-BAB6-0559BE4B7403} = {7014367C-32C2-4C49-A28B-AC4AE0179FCA}
+		{C3A6D8B1-1E4F-4C2A-9B7D-5A1E2F0C9D33} = {7014367C-32C2-4C49-A28B-AC4AE0179FCA}
+		{91B30265-B59D-4774-9029-9C59DADDE331} = {7014367C-32C2-4C49-A28B-AC4AE0179FCA}
 	EndGlobalSection
 EndGlobal

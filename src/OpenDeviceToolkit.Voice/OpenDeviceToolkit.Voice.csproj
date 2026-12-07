@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>OpenDeviceToolkit.Voice</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    Speech-to-text lives in its own project so the Core libraries stay free of
+    native dependencies. Referenced only by the shells that offer voice input.
+    Models are never bundled: they are downloaded (or copied) at runtime.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeviceToolkit.Core\OpenDeviceToolkit.Core.csproj" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+
+</Project>

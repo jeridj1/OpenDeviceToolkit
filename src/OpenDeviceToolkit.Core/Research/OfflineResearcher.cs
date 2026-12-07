@@ -17,12 +17,12 @@ public sealed class OfflineResearcher : ResearchSourceBase
         _knownDevices["Qualcomm"] = new DeviceFingerprint { Manufacturer = "Qualcomm", Model = "Snapdragon", Exploits = new[] { "CVE-2019-2215" }, KnownMethods = new[] { "EDL Mode (9008)" } };
     }
     
-    public override async Task<IReadOnlyList<ResearchResult>> SearchAsync(string query, UsbDeviceInfo? deviceInfo = null, CancellationToken ct = default)
+    public override Task<IReadOnlyList<ResearchResult>> SearchAsync(string query, UsbDeviceInfo? deviceInfo = null, CancellationToken ct = default)
     {
         var results = new List<ResearchResult>();
         results.AddRange(GenerateHypotheses(query, deviceInfo));
         if (deviceInfo != null) results.AddRange(ResearchByDeviceInfo(deviceInfo));
-        return results;
+        return Task.FromResult<IReadOnlyList<ResearchResult>>(results);
     }
     
     private IEnumerable<ResearchResult> GenerateHypotheses(string query, UsbDeviceInfo? deviceInfo)
@@ -30,14 +30,24 @@ public sealed class OfflineResearcher : ResearchSourceBase
         var q = query.ToLower();
         if (q.Contains("qualcomm") || q.Contains("edl")) yield return ResearchResult.Create("Qualcomm EDL Mode (9008)", "Offline DB", "https://wiki.postmarketos.org/wiki/Qualcomm_Snapdragon_855", confidence: 0.7, estimatedRisk: RiskLevel.PotentialBrick, tags: new[] { "qualcomm", "edl" });
         if (q.Contains("unlock") || q.Contains("root")) yield return ResearchResult.Create("Fastboot OEM Unlock", "Offline DB", "https://source.android.com/docs/bootloader/unlocking_the_bootloader", confidence: 0.6, estimatedRisk: RiskLevel.PersistentWrite, tags: new[] { "fastboot" });
-        if (q.Contains("dirtycow") || (deviceInfo?.Manufacturer.Contains("LG") == true)) yield return ResearchResult.Create("DirtyCow Exploit", "Offline DB", "https://dirtycow.ninja/", confidence: 0.6, estimatedRisk: RiskLevel.PotentialBrick, tags: new[] { "dirtycow" });
+        if (q.Contains("dirtycow") || (deviceInfo?.Manufacturer?.Contains("LG", StringComparison.OrdinalIgnoreCase) == true)) yield return ResearchResult.Create("DirtyCow Exploit", "Offline DB", "https://dirtycow.ninja/", confidence: 0.6, estimatedRisk: RiskLevel.PotentialBrick, tags: new[] { "dirtycow" });
         if (q.Contains("root") || q.Contains("magisk")) yield return ResearchResult.Create("Magisk Root", "Offline DB", "https://github.com/topjohnwu/Magisk", confidence: 0.8, estimatedRisk: RiskLevel.PersistentWrite, tags: new[] { "magisk" });
     }
     
     private IEnumerable<ResearchResult> ResearchByDeviceInfo(UsbDeviceInfo deviceInfo)
     {
-        if (_knownDevices.TryGetValue(deviceInfo.Manufacturer, out var fp) || _knownDevices.TryGetValue(deviceInfo.DisplayName, out fp))
+        // Dictionary lookups reject null keys, and Linux descriptors often have no
+        // manufacturer string: never let a missing field crash the whole source.
+        var manufacturer = deviceInfo.Manufacturer ?? string.Empty;
+        var displayName = deviceInfo.DisplayName ?? string.Empty;
+
+        var known = (!string.IsNullOrWhiteSpace(manufacturer) && _knownDevices.TryGetValue(manufacturer, out var byManufacturer))
+            ? byManufacturer
+            : (!string.IsNullOrWhiteSpace(displayName) && _knownDevices.TryGetValue(displayName, out var byDisplayName) ? byDisplayName : null);
+
+        if (known is not null)
         {
+            var fp = known;
             foreach (var m in fp.KnownMethods) yield return ResearchResult.Create($"{fp.Manufacturer} {fp.Model}: {m}", "Offline DB", "", m, 0.9, RiskLevel.PersistentWrite);
             foreach (var e in fp.Exploits) yield return ResearchResult.Create($"{fp.Manufacturer} {fp.Model}: {e}", "Offline DB", $"https://cve.mitre.org/cgi-bin/cvename.cgi?name={e}", e, 0.8, RiskLevel.PotentialBrick);
         }

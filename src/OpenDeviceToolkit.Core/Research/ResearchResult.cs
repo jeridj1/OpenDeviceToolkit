@@ -16,7 +16,7 @@ public sealed record ResearchResult
     IReadOnlyList<string>? Tags = null
 )
 {
-    public string Display => $"[{EstimatedRisk.GetColor()}] {Title} ({Source}) - Confidence: {Confidence:P0}";
+    public string Display => $"{Title} ({Source}) - risk {EstimatedRisk}, confidence {Confidence:P0}";
     
     public static ResearchResult Create(
         string title,

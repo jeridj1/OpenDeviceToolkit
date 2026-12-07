@@ -24,7 +24,7 @@ public sealed record ResearchHypothesis
     {
     }
     
-    public string Display => $"[{Risk.GetColor()}] {Description} (Confidence: {Confidence:P0})";
+    public string Display => $"{Description} - risk {Risk}, confidence {Confidence:P0}";
     
     public static ResearchHypothesis FromResult(ResearchResult result, IReadOnlyList<string> evidence) =>
         new(result.Title, result.EstimatedRisk, result.Confidence, evidence);

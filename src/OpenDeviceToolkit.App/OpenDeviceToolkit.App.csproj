@@ -8,7 +8,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <Company>OpenDeviceToolkit</Company>
     <Copyright>Copyright © 2026</Copyright>
-    <Version>0.1.0</Version>
+    <Version>0.9.0</Version>
     <OutputType>Exe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
@@ -24,7 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.Speech" />
+    <!-- Windows-only speech support lives in this project, not in cross-platform Core. -->
+    <PackageReference Include="System.Speech" Version="10.0.11" />
   </ItemGroup>
 
 </Project>

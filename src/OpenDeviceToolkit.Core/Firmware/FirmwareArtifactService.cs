@@ -69,9 +69,20 @@ public sealed class FirmwareArtifactService
         var sha256 = await ComputeHashAsync(artifact.FilePath, cancellationToken);
         var size = new FileInfo(artifact.FilePath).Length;
         var messages = new List<string>();
-        var status = FirmwareValidationStatus.Verified;
 
-        if (!string.IsNullOrWhiteSpace(spec.ExpectedSha256) &&
+        // Verification only means something against an expectation. With nothing
+        // to compare, say "unverified" instead of claiming the file is safe to write.
+        var hasSha = !string.IsNullOrWhiteSpace(spec.ExpectedSha256);
+        var hasSize = spec.ExpectedSize is not null;
+        var hasModel = !string.IsNullOrWhiteSpace(spec.ExpectedModel) && !string.IsNullOrWhiteSpace(spec.DeviceModel);
+        var hasExpectations = hasSha || hasSize || hasModel;
+
+        var status = hasExpectations ? FirmwareValidationStatus.Verified : FirmwareValidationStatus.Unverified;
+
+        if (!hasExpectations)
+            messages.Add("No expected checksum, size, or model was supplied; the artifact was hashed but cannot be verified.");
+
+        if (hasSha &&
             !string.Equals(sha256, spec.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
         {
             status = FirmwareValidationStatus.HashMismatch;
@@ -85,8 +96,7 @@ public sealed class FirmwareArtifactService
             messages.Add($"Size mismatch: expected {expectedSize} bytes, file is {size} bytes.");
         }
 
-        if (!string.IsNullOrWhiteSpace(spec.ExpectedModel) &&
-            !string.IsNullOrWhiteSpace(spec.DeviceModel) &&
+        if (hasModel &&
             !string.Equals(spec.ExpectedModel, spec.DeviceModel, StringComparison.OrdinalIgnoreCase))
         {
             if (status == FirmwareValidationStatus.Verified)
@@ -100,7 +110,7 @@ public sealed class FirmwareArtifactService
             Sha256 = sha256,
             Spec = spec,
             ValidationStatus = status,
-            ValidationMessage = messages.Count == 0
+            ValidationMessage = status == FirmwareValidationStatus.Verified
                 ? "Verified: checksum, size, and model match."
                 : string.Join(" ", messages)
         };

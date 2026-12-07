@@ -1,8 +1,8 @@
 # Open Device Toolkit Handoff Guide
 
-**Last Updated**: October 2026  
+**Last Updated**: December 2026  
 **Branch**: `main`  
-**Status**: Active Development - AI Assist Router and Dark Dashboard Added (0.6 Features + 0.7 In Progress)
+**Status**: 0.9 - One-click installers (Windows 11 + Debian/Ubuntu), offline voice intake, photo analysis through a free signed-in web AI, Pico flashing; AI assist and dashboard retained
 
 ---
 
@@ -16,6 +16,36 @@
 - **RP2040-based hardware bridge** (universal programmer + logic analyzer)
 - **Voice interaction** (hands-free operation)
 - **Experimental research engine** (for unknown device access)
+
+---
+
+## 0.7 cross-platform baseline (read this first)
+
+- **Two shells, one core.** `src/OpenDeviceToolkit.App` (WinForms, Windows-only) and `src/OpenDeviceToolkit.Cli` (`odt`, Linux/Windows/macOS) both call Core/Android/Hardware. Add features to the libraries, then expose them in both shells.
+- **No Windows assumptions in shared code.** `PlatformPaths` owns config/data directories, workspace default, executable naming and Unix execute bits. `UsbDeviceEnumerator` has a WMI backend (Windows) and a `/sys/bus/usb/devices` backend (Linux). `ToolLocator` understands `ANDROID_HOME`/`ANDROID_SDK_ROOT`, Debian/Ubuntu and macOS SDK locations.
+- **Secrets.** AI provider keys use `SecretProtector`: DPAPI on Windows (existing files still decrypt), AES-256-GCM with a 0600 key file under the config directory on Unix. Keys never go in `appsettings.json`, logs, the repository or the CLI command line (`odt ai key set` reads stdin).
+- **Configuration.** Loaded from the per-user config directory, then a file next to the executable; saved only to the per-user directory. `ODT_CONFIG` overrides the path.
+- **Speech.** Confined to the App project; `SpeechService.IsAvailable` is false when no engine exists and all calls become no-ops.
+- **Tests run on Linux and Windows.** `dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj` (net8.0). Keep them platform-neutral.
+- **Release.** `./scripts/build-release.sh` publishes `artifacts/linux-x64/odt` and `artifacts/win-x64/OpenDeviceToolkit.App.exe`; `scripts/install-linux.sh` installs the CLI (plus optional udev rules); `installer-output/install-odt.ps1` installs the GUI on Windows. See `docs/INSTALL.md`.
+
+### Honest capability limits (do not regress these into fake success)
+
+- The RP2040 firmware implements `HELLO`, `SAFE`, `VOLTAGE` (GPIO26 only), `SNIFF` and single-channel `CAPTURE` (1024 words). Protocol engines (UART/SPI/I2C/SWD/JTAG/CMSIS-DAP/1-Wire/CAN) are not in the firmware and must be reported unavailable.
+- USB-HID transport is not implemented; the bridge is reached over USB CDC serial.
+- Firmware validation with no expectation returns `Unverified`, never `Verified`.
+- The recovery workflow has no backup provider bound by default and says so.
+- AI approvals are audit-logged only; they do not execute on hardware yet.
+
+## 0.9 additions (read this second)
+
+- **Installer.** `src/OpenDeviceToolkit.Setup` is the only install path users need: one self-contained program per platform, payload embedded, `install.json` records every external change. `scripts/build-installer.sh` assembles payload + setup; `scripts/build-release.sh` builds both by default. The setup downloads the speech model by running the installed `odt voice --setup`, so there is one model catalog (`SpeechModelCatalog`) and it is not duplicated.
+- **Voice.** `src/OpenDeviceToolkit.Voice` (Whisper.net, CPU runtime) is referenced by the CLI only. Models are never bundled; `tiny.en` is 75 MB and verified on a modest Linux VM. The Windows GUI keeps its older Windows-only speech commands.
+- **Intake.** `Core/Intake/ObjectiveParser` is deterministic and needs no model; `ManualAiBridge` is the paste-back path. Both are covered by tests.
+- **Photos.** `Core/Ai/Web` drives the operator's own signed-in free web chat through CDP: `BrowserCatalog`, `BrowserSession` (dedicated profile + DevTools port), `CdpClient`, `WebAiBridge`, `PhotoPrompt`. CLI: `odt photo` and `odt webai`. The manual packet path is always available.
+- **Honest boundary for the bridge.** It is browser automation of a free UI, not an API and not a credential store. It does not bypass logins or quotas, selectors can break, and every failure must say so rather than claim a result.
+- **Pico.** `odt pico info|roles|flash` discovers a BOOTSEL volume, validates UF2 magic/alignment, copies and re-verifies. Firmware still implements only `HELLO/SAFE/VOLTAGE/SNIFF/CAPTURE`; protocol roles remain roadmap items.
+- **Verification commands.** `dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj -c Release`; `./scripts/build-release.sh`; Linux install/uninstall smoke test is in `.github/workflows/build.yml` under the `installers` job.
 
 ---
 
@@ -154,6 +184,9 @@ Known from user-provided ADB output:
 ## Immediate Implementation Target
 
 ### Next Steps (Priority Order)
+
+0. **Port the workbench UI to a cross-platform desktop framework (Avalonia) or add richer CLI workflows**
+   - Current Linux support is the `odt` CLI; the GUI is Windows-only. This is the largest remaining gap for Linux users.
 
 1. **Wire approved AI actions to the RP2040 through OperationGuard**
    - Map AiProposedAction.Mode to Rp2040Mode

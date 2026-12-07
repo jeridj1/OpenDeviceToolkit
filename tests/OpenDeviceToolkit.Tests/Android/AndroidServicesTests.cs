@@ -1,359 +1,287 @@
-using OpenDeviceToolkit.Core;
 using OpenDeviceToolkit.Android;
-using Moq;
+using OpenDeviceToolkit.Core;
 
 namespace OpenDeviceToolkit.Tests.Android;
+
+internal static class TestDevices
+{
+    public static AndroidDevice Connected(params (string Key, string Value)[] properties)
+    {
+        var map = properties.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        return new AndroidDevice("test-serial", DeviceConnectionState.Connected, map);
+    }
+
+    public static AndroidDevice Offline() =>
+        new("test-serial", DeviceConnectionState.Offline, new Dictionary<string, string>());
+}
 
 public class AndroidDeviceTests
 {
     [Fact]
-    public void Create_WithValidProperties()
+    public void Properties_AreExposedFromThePropertyMap()
     {
-        var device = new AndroidDevice("test-serial", "TestModel", "TestManufacturer");
-        
-        Assert.Equal("test-serial", device.SerialNumber);
-        Assert.Equal("TestModel", device.Model);
-        Assert.Equal("TestManufacturer", device.Manufacturer);
-        Assert.NotNull(device.Properties);
-        Assert.Empty(device.Properties);
+        var device = TestDevices.Connected(
+            ("ro.product.model", "LM-V450"),
+            ("ro.product.manufacturer", "LGE"),
+            ("ro.build.version.release", "12"),
+            ("ro.boot.verifiedbootstate", "green"),
+            ("ro.boot.flash.locked", "1"),
+            ("ro.boot.slot_suffix", "_a"));
+
+        Assert.Equal("test-serial", device.Serial);
+        Assert.Equal(DeviceConnectionState.Connected, device.State);
+        Assert.Equal("LM-V450", device.Model);
+        Assert.Equal("LGE", device.Manufacturer);
+        Assert.Equal("12", device.AndroidVersion);
+        Assert.Equal("green", device.BootState);
+        Assert.Equal("1", device.FlashLocked);
+        Assert.Equal("_a", device.Slot);
     }
-    
+
     [Fact]
-    public void AddProperty_AddsToDictionary()
+    public void Get_ReturnsEmptyStringForUnknownProperty()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.build.version.sdk", "30");
-        
-        Assert.Single(device.Properties);
-        Assert.Equal("30", device.Properties["ro.build.version.sdk"]);
-    }
-    
-    [Fact]
-    public void GetProperty_ReturnsValue()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.product.cpu.abi", "arm64-v8a");
-        
-        var value = device.GetProperty("ro.product.cpu.abi");
-        Assert.Equal("arm64-v8a", value);
-    }
-    
-    [Fact]
-    public void GetProperty_ReturnsNullForMissing()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        
-        var value = device.GetProperty("nonexistent");
-        Assert.Null(value);
-    }
-    
-    [Fact]
-    public void DisplayName_ReturnsModelAndManufacturer()
-    {
-        var device = new AndroidDevice("serial", "Pixel 6", "Google");
-        
-        Assert.Equal("Google Pixel 6", device.DisplayName);
+        var device = TestDevices.Connected();
+
+        Assert.Equal(string.Empty, device.Get("ro.does.not.exist"));
+        Assert.Equal(string.Empty, device.Model);
     }
 }
 
 public class AndroidCapabilityAnalyzerTests
 {
     [Fact]
-    public void Analyze_EmptyProperties_ReturnsNoCapabilities()
+    public void Analyze_OnlineDevice_ReportsAdbShellAvailable()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        var capabilities = AndroidCapabilityAnalyzer.Analyze(device);
-        
-        Assert.Empty(capabilities);
+        var capabilities = new AndroidCapabilityAnalyzer().Analyze(TestDevices.Connected());
+
+        var adbShell = Assert.Single(capabilities, c => c.Name == "ADB shell");
+        Assert.Equal(CapabilityStatus.Available, adbShell.Status);
     }
-    
+
     [Fact]
-    public void Analyze_AdbEnabled_ReturnsAdbCapabilities()
+    public void Analyze_OfflineDevice_ReportsAdbShellUnavailable()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.debuggable", "1");
-        device.AddProperty("ro.secure", "0");
-        
-        var capabilities = AndroidCapabilityAnalyzer.Analyze(device);
-        
-        Assert.NotEmpty(capabilities);
-        Assert.Contains(capabilities, c => c.Type == AndroidCapabilityType.AdbRoot);
+        var capabilities = new AndroidCapabilityAnalyzer().Analyze(TestDevices.Offline());
+
+        var adbShell = Assert.Single(capabilities, c => c.Name == "ADB shell");
+        Assert.Equal(CapabilityStatus.Unavailable, adbShell.Status);
     }
-    
+
     [Fact]
-    public void Analyze_OemUnlockEnabled_ReturnsBootloaderUnlock()
+    public void Analyze_ReportsBootStateEvidenceWithoutClaimingAnUnlockPath()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.oem_unlock_supported", "1");
-        
-        var capabilities = AndroidCapabilityAnalyzer.Analyze(device);
-        
-        Assert.NotEmpty(capabilities);
-        Assert.Contains(capabilities, c => c.Type == AndroidCapabilityType.BootloaderUnlock);
+        var device = TestDevices.Connected(
+            ("ro.boot.verifiedbootstate", "green"),
+            ("ro.boot.flash.locked", "1"));
+
+        var capabilities = new AndroidCapabilityAnalyzer().Analyze(device);
+
+        var verifiedBoot = Assert.Single(capabilities, c => c.Name == "Verified Boot state");
+        Assert.Equal(CapabilityStatus.Available, verifiedBoot.Status);
+        Assert.Contains("ro.boot.verifiedbootstate=green", verifiedBoot.Evidence);
+
+        var lockState = Assert.Single(capabilities, c => c.Name == "Bootloader lock state");
+        Assert.Equal(CapabilityStatus.Available, lockState.Status);
     }
-    
+
     [Fact]
-    public void Analyze_QualcommDevice_ReturnsEdlCapability()
+    public void Analyze_UnknownProperty_IsReportedAsUnknownNotGuessed()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.hardware", "qcom");
-        device.AddProperty("ro.boot.hardware", "qcom");
-        
-        var capabilities = AndroidCapabilityAnalyzer.Analyze(device);
-        
-        Assert.NotEmpty(capabilities);
-        Assert.Contains(capabilities, c => c.Type == AndroidCapabilityType.QualcommEdl);
+        var capabilities = new AndroidCapabilityAnalyzer().Analyze(TestDevices.Connected());
+
+        var verifiedBoot = Assert.Single(capabilities, c => c.Name == "Verified Boot state");
+        Assert.Equal(CapabilityStatus.Unknown, verifiedBoot.Status);
     }
 }
 
 public class AndroidCapabilityPlannerTests
 {
     [Fact]
-    public void Plan_EmptyCapabilities_ReturnsNoOperations()
+    public void Plan_ReadOnlyStepsAreReadyForAnOnlineDevice()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        var capabilities = new List<AndroidCapability>();
-        
-        var plan = AndroidCapabilityPlanner.Plan(device, capabilities);
-        
-        Assert.Empty(plan.Operations);
+        var plan = new AndroidCapabilityPlanner().Plan(TestDevices.Connected());
+
+        Assert.NotEmpty(plan);
+        Assert.Contains(plan, p => p.Name == "Read-only device inspection" && p.Ready);
     }
-    
+
     [Fact]
-    public void Plan_WithAdbRoot_ReturnsAdbOperations()
+    public void Plan_NeverAuthorizesPersistentWrites()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        var capabilities = new List<AndroidCapability>
-        {
-            new AndroidCapability(AndroidCapabilityType.AdbRoot, "ADB root access", true)
-        };
-        
-        var plan = AndroidCapabilityPlanner.Plan(device, capabilities);
-        
-        Assert.NotEmpty(plan.Operations);
-        Assert.Contains(plan.Operations, o => o.Name.Contains("ADB"));
+        var device = TestDevices.Connected(
+            ("ro.product.manufacturer", "LGE"),
+            ("ro.product.model", "LM-V450"),
+            ("ro.build.id", "V450VM40a"),
+            ("ro.boot.flash.locked", "0"));
+
+        var plan = new AndroidCapabilityPlanner().Plan(device);
+
+        var write = Assert.Single(plan, p => p.Risk == OperationRisk.PersistentWrite);
+        Assert.False(write.Ready);
+    }
+
+    [Fact]
+    public void Plan_OfflineDevice_HasNoReadySteps()
+    {
+        var plan = new AndroidCapabilityPlanner().Plan(TestDevices.Offline());
+
+        Assert.DoesNotContain(plan, p => p.Ready);
     }
 }
 
 public class AndroidFileServiceTests
 {
-    private readonly Mock<IAdbManager> _mockAdb = new();
-    private readonly AppLogger _logger = new(new Workspace());
-    private readonly AndroidFileService _service;
-    
-    public AndroidFileServiceTests()
-    {
-        _service = new AndroidFileService(_mockAdb.Object, _logger);
-    }
-    
+    private static AndroidFileService Service() => new(new CommandRunner());
+
     [Fact]
-    public void Name_ReturnsAndroidFileService()
+    public async Task PullAsync_OfflineDevice_IsRejectedWithoutRunningAdb()
     {
-        Assert.Equal("AndroidFileService", _service.Name);
+        var result = await Service().PullAsync(TestDevices.Offline(), "/sdcard/file", Path.GetTempFileName());
+
+        Assert.False(result.Success);
+        Assert.Contains("connected", result.Message, StringComparison.OrdinalIgnoreCase);
     }
-    
+
     [Fact]
-    public async Task PullFileAsync_CallsAdbPull()
+    public async Task PushAsync_RequiresExplicitConfirmation()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.PullFileAsync(device.SerialNumber, "/path/to/file", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.PullFileAsync(device, "/path/to/file", "/local/dest", CancellationToken.None);
-        
-        Assert.True(result);
-        _mockAdb.Verify(a => a.PullFileAsync(device.SerialNumber, "/path/to/file", "/local/dest", It.IsAny<CancellationToken>()), Times.Once);
+        var source = Path.GetTempFileName();
+        try
+        {
+            var result = await Service().PushAsync(TestDevices.Connected(), source, "/sdcard/file", explicitConfirmation: false);
+
+            Assert.False(result.Success);
+            Assert.Contains("confirmation", result.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { File.Delete(source); }
     }
-    
+
     [Fact]
-    public async Task PushFileAsync_CallsAdbPush()
+    public async Task PushAsync_MissingLocalFile_IsRejected()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.PushFileAsync(device.SerialNumber, "/local/file", "/remote/dest", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.PushFileAsync(device, "/local/file", "/remote/dest", CancellationToken.None);
-        
-        Assert.True(result);
-        _mockAdb.Verify(a => a.PushFileAsync(device.SerialNumber, "/local/file", "/remote/dest", It.IsAny<CancellationToken>()), Times.Once);
+        var missing = Path.Combine(Path.GetTempPath(), "odt-missing-" + Guid.NewGuid().ToString("N"));
+        var result = await Service().PushAsync(TestDevices.Connected(), missing, "/sdcard/file", explicitConfirmation: true);
+
+        Assert.False(result.Success);
+        Assert.Contains("does not exist", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 }
 
 public class AndroidPackageServiceTests
 {
-    private readonly Mock<IAdbManager> _mockAdb = new();
-    private readonly AppLogger _logger = new(new Workspace());
-    private readonly AndroidPackageService _service;
-    
-    public AndroidPackageServiceTests()
-    {
-        _service = new AndroidPackageService(_mockAdb.Object, _logger);
-    }
-    
-    [Fact]
-    public void Name_ReturnsAndroidPackageService()
-    {
-        Assert.Equal("AndroidPackageService", _service.Name);
-    }
-    
-    [Fact]
-    public async Task InstallPackageAsync_CallsAdbInstall()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.InstallPackageAsync(device.SerialNumber, "/path/to/app.apk", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.InstallPackageAsync(device, "/path/to/app.apk", CancellationToken.None);
-        
-        Assert.True(result);
-        _mockAdb.Verify(a => a.InstallPackageAsync(device.SerialNumber, "/path/to/app.apk", It.IsAny<CancellationToken>()), Times.Once);
-    }
-    
-    [Fact]
-    public async Task UninstallPackageAsync_CallsAdbUninstall()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.UninstallPackageAsync(device.SerialNumber, "com.example.app", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.UninstallPackageAsync(device, "com.example.app", CancellationToken.None);
-        
-        Assert.True(result);
-        _mockAdb.Verify(a => a.UninstallPackageAsync(device.SerialNumber, "com.example.app", It.IsAny<CancellationToken>()), Times.Once);
-    }
-    
-    [Fact]
-    public async Task ListPackagesAsync_CallsAdbShell()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.ExecuteCommandAsync(device.SerialNumber, "pm list packages", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("package:com.example.app1\npackage:com.example.app2");
-        
-        var packages = await _service.ListPackagesAsync(device, CancellationToken.None);
-        
-        Assert.NotEmpty(packages);
-        Assert.Contains("com.example.app1", packages);
-        Assert.Contains("com.example.app2", packages);
-    }
-}
+    private static AndroidPackageService Service() => new(new CommandRunner());
 
-public class AndroidDiagnosticServiceTests
-{
-    private readonly Mock<IAdbManager> _mockAdb = new();
-    private readonly AppLogger _logger = new(new Workspace());
-    private readonly AndroidDiagnosticService _service;
-    
-    public AndroidDiagnosticServiceTests()
-    {
-        _service = new AndroidDiagnosticService(_mockAdb.Object, _logger);
-    }
-    
     [Fact]
-    public void Name_ReturnsAndroidDiagnosticService()
+    public async Task InstallApkAsync_RequiresExplicitConfirmation()
     {
-        Assert.Equal("AndroidDiagnosticService", _service.Name);
+        var apk = Path.Combine(Path.GetTempPath(), "odt-" + Guid.NewGuid().ToString("N") + ".apk");
+        File.WriteAllText(apk, string.Empty);
+        try
+        {
+            var result = await Service().InstallApkAsync(TestDevices.Connected(), apk, explicitConfirmation: false);
+
+            Assert.False(result.Success);
+            Assert.Contains("confirmation", result.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { File.Delete(apk); }
     }
-    
+
     [Fact]
-    public async Task GetBootloaderInfoAsync_ReturnsInfo()
+    public async Task InstallApkAsync_RejectsNonApkFiles()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.ExecuteCommandAsync(device.SerialNumber, "getprop ro.bootloader", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("unknown");
-        
-        var info = await _service.GetBootloaderInfoAsync(device, CancellationToken.None);
-        
-        Assert.NotNull(info);
+        var file = Path.Combine(Path.GetTempPath(), "odt-" + Guid.NewGuid().ToString("N") + ".bin");
+        File.WriteAllText(file, string.Empty);
+        try
+        {
+            var result = await Service().InstallApkAsync(TestDevices.Connected(), file, explicitConfirmation: true);
+
+            Assert.False(result.Success);
+            Assert.Contains("APK extension", result.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { File.Delete(file); }
     }
-    
+
     [Fact]
-    public async Task GetPartitionInfoAsync_ReturnsPartitions()
+    public async Task ListPackagesAsync_OfflineDevice_IsRejected()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.ExecuteCommandAsync(device.SerialNumber, "ls /dev/block/by-name", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("boot\nrecovery\nsystem");
-        
-        var partitions = await _service.GetPartitionInfoAsync(device, CancellationToken.None);
-        
-        Assert.NotEmpty(partitions);
+        var result = await Service().ListPackagesAsync(TestDevices.Offline());
+
+        Assert.False(result.Success);
+        Assert.Contains("not connected", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 }
 
 public class AndroidSnapshotServiceTests
 {
-    private readonly Mock<IAdbManager> _mockAdb = new();
-    private readonly AppLogger _logger = new(new Workspace());
-    private readonly Workspace _workspace = new();
-    private readonly AndroidSnapshotService _service;
-    
-    public AndroidSnapshotServiceTests()
-    {
-        _service = new AndroidSnapshotService(_mockAdb.Object, _logger, _workspace);
-    }
-    
     [Fact]
-    public void Name_ReturnsAndroidSnapshotService()
+    public void Capture_RecordsIdentityAndFlashLock()
     {
-        Assert.Equal("AndroidSnapshotService", _service.Name);
+        var device = TestDevices.Connected(
+            ("ro.product.model", "LM-V450"),
+            ("ro.product.manufacturer", "LGE"),
+            ("ro.build.version.release", "12"),
+            ("ro.boot.flash.locked", "1"),
+            ("ro.boot.slot_suffix", "_a"));
+
+        var snapshot = new AndroidSnapshotService().Capture(device, Array.Empty<AndroidDiagnosticResult>());
+
+        Assert.Equal("test-serial", snapshot.Serial);
+        Assert.Equal("LM-V450", snapshot.Model);
+        Assert.True(snapshot.FlashLocked);
+        Assert.Equal("_a", snapshot.Slot);
+        Assert.Equal(device.Properties.Count, snapshot.Properties.Count);
     }
-    
+
     [Fact]
-    public async Task CaptureSnapshotAsync_CreatesSnapshot()
+    public void Compare_ReportsChangedProperties()
     {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        device.AddProperty("ro.build.version.sdk", "30");
-        device.AddProperty("ro.product.cpu.abi", "arm64-v8a");
-        
-        _mockAdb.Setup(a => a.ExecuteCommandAsync(device.SerialNumber, It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("test output");
-        
-        var snapshot = await _service.CaptureSnapshotAsync(device, CancellationToken.None);
-        
-        Assert.NotNull(snapshot);
-        Assert.Equal(device.SerialNumber, snapshot.DeviceSerial);
-        Assert.NotEmpty(snapshot.Properties);
+        var before = new AndroidSnapshotService().Capture(TestDevices.Connected(("ro.boot.slot_suffix", "_a")), Array.Empty<AndroidDiagnosticResult>());
+        var after = new AndroidSnapshotService().Capture(TestDevices.Connected(("ro.boot.slot_suffix", "_b")), Array.Empty<AndroidDiagnosticResult>());
+
+        var changes = AndroidSnapshotService.Compare(before, after);
+
+        Assert.Contains(changes, c => c.Contains("_a", StringComparison.Ordinal) && c.Contains("_b", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Save_WritesJsonSnapshot()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "odt-snapshot-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var snapshot = new AndroidSnapshotService().Capture(TestDevices.Connected(), Array.Empty<AndroidDiagnosticResult>());
+            var path = new AndroidSnapshotService().Save(snapshot, directory);
+
+            Assert.True(File.Exists(path));
+            Assert.Contains("test-serial", File.ReadAllText(path));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
     }
 }
 
 public class AndroidBackupServiceTests
 {
-    private readonly Mock<IAdbManager> _mockAdb = new();
-    private readonly AppLogger _logger = new(new Workspace());
-    private readonly Workspace _workspace = new();
-    private readonly AndroidBackupService _service;
-    
-    public AndroidBackupServiceTests()
-    {
-        _service = new AndroidBackupService(_mockAdb.Object, _logger, _workspace);
-    }
-    
     [Fact]
-    public void Name_ReturnsAndroidBackupService()
+    public async Task BackupFileAsync_OfflineDevice_IsRejected()
     {
-        Assert.Equal("AndroidBackupService", _service.Name);
-    }
-    
-    [Fact]
-    public async Task BackupPartitionAsync_CallsAdbBackup()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.BackupPartitionAsync(device.SerialNumber, "boot", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.BackupPartitionAsync(device, "boot", "/backup/boot.img", CancellationToken.None);
-        
-        Assert.True(result);
-    }
-    
-    [Fact]
-    public async Task RestorePartitionAsync_CallsAdbRestore()
-    {
-        var device = new AndroidDevice("serial", "model", "manufacturer");
-        _mockAdb.Setup(a => a.RestorePartitionAsync(device.SerialNumber, "boot", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        
-        var result = await _service.RestorePartitionAsync(device, "boot", "/backup/boot.img", CancellationToken.None);
-        
-        Assert.True(result);
+        var directory = Path.Combine(Path.GetTempPath(), "odt-backup-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var service = new AndroidBackupService(new AndroidFileService(new CommandRunner()));
+            var result = await service.BackupFileAsync(TestDevices.Offline(), "/dev/block/by-name/boot", directory);
+
+            Assert.False(result.Success);
+            Assert.Null(result.Sha256);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
     }
 }

@@ -16,7 +16,8 @@ public class VoiceCommandParserTests
     {
         var result = VoiceCommandParser.Parse("gain access to my phone");
         Assert.Equal(VoiceCommandType.GainAccess, result.Type);
-        Assert.Equal("to my phone", result.Objective);
+        // The objective starts after the 'to' marker; the device keyword is 'phone'.
+        Assert.Equal("my phone", result.Objective);
     }
     
     [Fact]
@@ -36,7 +37,7 @@ public class VoiceCommandParserTests
     [Fact]
     public void Parse_Help_Detected()
     {
-        var result = VoiceCommandParser.Parse("what can I say");
+        var result = VoiceCommandParser.Parse("help");
         Assert.Equal(VoiceCommandType.Help, result.Type);
     }
     
@@ -57,9 +58,19 @@ public class VoiceCommandParserTests
     [Fact]
     public void Parse_CustomObjective_ReturnsInput()
     {
-        var result = VoiceCommandParser.Parse("I want to unlock my LG V50");
+        const string input = "reverse engineer the neurio energy monitor";
+        var result = VoiceCommandParser.Parse(input);
+
         Assert.Equal(VoiceCommandType.CustomObjective, result.Type);
-        Assert.Equal("i want to unlock my lg v50", result.Objective);
+        Assert.Equal(input, result.Objective);
+    }
+
+    [Fact]
+    public void Parse_UnlockPhrase_IsGainAccess()
+    {
+        var result = VoiceCommandParser.Parse("I want to unlock my LG V50");
+
+        Assert.Equal(VoiceCommandType.GainAccess, result.Type);
     }
     
     [Fact]

@@ -165,8 +165,8 @@ public static class PinoutDatabase
     private static void AddBuiltInPinouts()
     {
         // STM32F103 (Blue Pill)
-        if (!_database.ContainsKey("STM32F103"))
-            _database["STM32F103"] = new ChipPinout
+        if (!_database!.ContainsKey("STM32F103"))
+            _database!["STM32F103"] = new ChipPinout
             {
                 Name = "STM32F103",
                 Manufacturer = "STMicroelectronics",
@@ -194,8 +194,8 @@ public static class PinoutDatabase
             };
         
         // RP2040 (Raspberry Pi Pico)
-        if (!_database.ContainsKey("RP2040"))
-            _database["RP2040"] = new ChipPinout
+        if (!_database!.ContainsKey("RP2040"))
+            _database!["RP2040"] = new ChipPinout
             {
                 Name = "RP2040",
                 Manufacturer = "Raspberry Pi",
@@ -224,8 +224,8 @@ public static class PinoutDatabase
             };
         
         // ESP32
-        if (!_database.ContainsKey("ESP32"))
-            _database["ESP32"] = new ChipPinout
+        if (!_database!.ContainsKey("ESP32"))
+            _database!["ESP32"] = new ChipPinout
             {
                 Name = "ESP32",
                 Manufacturer = "Espressif",
@@ -245,8 +245,8 @@ public static class PinoutDatabase
             };
         
         // ATmega328P (Arduino Uno/Nano)
-        if (!_database.ContainsKey("ATmega328P"))
-            _database["ATmega328P"] = new ChipPinout
+        if (!_database!.ContainsKey("ATmega328P"))
+            _database!["ATmega328P"] = new ChipPinout
             {
                 Name = "ATmega328P",
                 Manufacturer = "Microchip",
@@ -275,8 +275,8 @@ public static class PinoutDatabase
             };
         
         // Qualcomm Snapdragon 855 (msmnile) - LG V50
-        if (!_database.ContainsKey("MSMNILE"))
-            _database["MSMNILE"] = new ChipPinout
+        if (!_database!.ContainsKey("MSMNILE"))
+            _database!["MSMNILE"] = new ChipPinout
             {
                 Name = "Snapdragon 855",
                 Manufacturer = "Qualcomm",
@@ -295,8 +295,8 @@ public static class PinoutDatabase
             };
 
         // nRF52840 (Nordic Semiconductor)
-        if (!_database.ContainsKey("NRF52840"))
-            _database["NRF52840"] = new ChipPinout
+        if (!_database!.ContainsKey("NRF52840"))
+            _database!["NRF52840"] = new ChipPinout
             {
                 Name = "nRF52840",
                 Manufacturer = "Nordic Semiconductor",
@@ -324,8 +324,8 @@ public static class PinoutDatabase
             };
 
         // SAMD21G18 (Microchip / Adafruit Feather M0)
-        if (!_database.ContainsKey("SAMD21"))
-            _database["SAMD21"] = new ChipPinout
+        if (!_database!.ContainsKey("SAMD21"))
+            _database!["SAMD21"] = new ChipPinout
             {
                 Name = "SAMD21G18",
                 Manufacturer = "Microchip",
@@ -353,8 +353,8 @@ public static class PinoutDatabase
             };
 
         // STM32F407 (STM32F4 Discovery / Black F407)
-        if (!_database.ContainsKey("STM32F407"))
-            _database["STM32F407"] = new ChipPinout
+        if (!_database!.ContainsKey("STM32F407"))
+            _database!["STM32F407"] = new ChipPinout
             {
                 Name = "STM32F407",
                 Manufacturer = "STMicroelectronics",
@@ -382,8 +382,8 @@ public static class PinoutDatabase
             };
 
         // ESP8266 (Espressif)
-        if (!_database.ContainsKey("ESP8266"))
-            _database["ESP8266"] = new ChipPinout
+        if (!_database!.ContainsKey("ESP8266"))
+            _database!["ESP8266"] = new ChipPinout
             {
                 Name = "ESP8266",
                 Manufacturer = "Espressif",
@@ -403,8 +403,8 @@ public static class PinoutDatabase
             };
 
         // CH32V003 (WCH)
-        if (!_database.ContainsKey("CH32V003"))
-            _database["CH32V003"] = new ChipPinout
+        if (!_database!.ContainsKey("CH32V003"))
+            _database!["CH32V003"] = new ChipPinout
             {
                 Name = "CH32V003",
                 Manufacturer = "WCH",

@@ -2,6 +2,98 @@
 
 All notable changes to Open Device Toolkit are documented here.
 
+## [Unreleased]
+
+### Added
+
+#### Desktop app (Linux and Windows, one codebase)
+- `src/OpenDeviceToolkit.Desktop`: an Avalonia 11 desktop application, published once for both platforms. Screens: Photo analysis (drives the free web AI through `WebAiBridge` and writes a report), Voice & intake (records, transcribes with the local Whisper model, parses the goal), Devices (ADB scan/inspect, USB inventory), Reports (workspace list) and Settings (paths, one-time browser sign-in, environment check).
+- The installers embed it as `desktop/`; the Linux application launcher and the Windows Start Menu shortcut now start it, with `odt` kept for scripting. `scripts/build-release.sh` publishes it for both runtimes and `scripts/build-installer.sh` accepts `--desktop`.
+
+## [0.9.0] - December 2026
+
+### Added
+
+#### One-click installer (Linux and Windows)
+- `OpenDeviceToolkit.Setup`: a guided installer published as one self-contained program with the application payload embedded. `scripts/build-installer.sh` produces `artifacts/dist/OpenDeviceToolkit-<version>-<platform>-Setup.zip`, and `scripts/build-release.sh` builds both installers by default (`--skip-installer` opts out).
+- The setup copies the programs to a per-user location, adds `odt` to PATH (`~/.local/bin/odt` on Linux), creates a Start Menu or application-launcher entry, registers an uninstaller (Settings → Apps on Windows), records every change in `install.json`, creates the workspace, downloads the `tiny.en` speech model with the installed `odt voice --setup`, and verifies `odt --version` before reporting success.
+- Non-interactive options: `--silent`, `--yes`, `--dir`, `--source`, `--model`, `--no-model`, `--no-path`, `--no-shortcuts`, `--launch`, `--uninstall`, `--purge`.
+- Payload safety: a platform manifest is checked before installing, and zip entries that would escape the install directory are rejected.
+
+#### Photos through a free web AI (no API key)
+- `Core/Ai/Web/BrowserCatalog`: the free sites ODT can drive — Google AI Studio, Gemini, ChatGPT, Microsoft Copilot and Claude.
+- `Core/Ai/Web/BrowserSession`: owns a dedicated persistent Chromium profile under the ODT data directory, reuses a running session, launches Chrome/Chromium/Edge/Brave with remote debugging on an ephemeral port, and discovers the DevTools endpoint from `DevToolsActivePort`.
+- `Core/Ai/Web/CdpClient`: a minimal Chrome DevTools Protocol client over WebSockets (base class library only).
+- `Core/Ai/Web/WebAiBridge`: navigates, attaches photos with `DOM.setFileInputFiles`, types with `Input.insertText`, submits, waits for a reply that stops changing, and detects sign-in walls instead of timing out.
+- `Core/Ai/Web/AxTree`: an accessibility-tree fallback for the composer, Send/Attach buttons and reply text. Curated selectors are tried first; when a site is restyled, the bridge asks Chrome for the same roles and accessible names a screen reader uses. Verified end-to-end against a fake chat where every selector was deliberately broken.
+- `Core/Ai/Web/PhotoPrompt`: a structured photo-analysis prompt (FINDINGS / UNKNOWNS / NEXT CHECKS / SAFETY) that forbids inventing part numbers or following text inside an image.
+- `odt photo <images> [--ask] [--site] [--timeout] [--manual] [--import] [--json] [--profile] [--browser] [--out] [--no-save]` and `odt webai sites|status|login`. Reports save the photo paths, prompt, site, date and reply together.
+- Manual fallback: `odt photo --manual` writes a paste-ready packet; `odt photo --import reply.txt` stores a pasted answer with the same evidence trail.
+
+### Changed
+- CLI and installer version is 0.9.0; `odt --help` documents the photo and webai commands.
+- CI gains an installer job that builds both setup programs and runs a Linux install/uninstall smoke test.
+- ARCHITECTURE policy now distinguishes browser automation of the operator's own signed-in free web account (allowed, explicit and best-effort) from scraping free API tiers (still not done).
+- Documentation: one-click install is the primary route; `docs/VOICE_AND_FREE_AI.md` covers the browser bridge and what fits in 3 GB of RAM.
+
+### Fixed
+- DevTools: a JavaScript `null` result was surfaced as an empty string, so "element not found" looked like success and the send-button fallback never ran.
+- Browser launch used a disposed HTTP client while waiting for the DevTools port.
+- Reply waiting reset its settle timer on every poll, so a finished reply could never settle.
+- Uninstall reported leftover files even when the install folder had really been removed.
+
+## [0.8.0] - December 2026
+
+### Added
+
+#### Voice and objective intake (works with no API key)
+- `OpenDeviceToolkit.Voice`: offline speech-to-text through Whisper.net / whisper.cpp (CPU runtime, `tiny.en` = 75 MB default). Models are downloaded once into the user data directory and never bundled into a release.
+- `odt voice --setup | --seconds N | --file clip.wav | --list-models`, with `--ask` to parse the transcript into a structured objective and `--speak` for optional replies (spd-say/espeak-ng on Linux, SAPI on Windows).
+- `Core/Intake/ObjectiveParser`: deterministic text-to-objective parsing (goal kind, target hint, constraints, safety class, confidence, open questions). Runs on old hardware with no model; a low-confidence result returns questions instead of a guess.
+- `odt ask` (text, WAV or file input), `--json`, and `odt plan` for goal-directed next steps. Plans refuse to proceed without an identified target.
+- `Core/Intake/ManualAiBridge`: the no-account path. `odt ask --packet` writes a self-contained prompt packet; `odt ask --import reply.json` validates the pasted reply with the same schema and risk-envelope checks as a cloud provider. Nothing is sent by ODT and no key is stored.
+- `Core/Audio/WavInfo`: RIFF/WAVE header validation so speech input is checked for 16 kHz mono 16-bit PCM instead of producing a wrong transcript.
+- `odt pico info | roles | flash --file X.uf2 --confirm`: finds an RP2040/RP2350 BOOTSEL volume, validates UF2 magic and block alignment, copies and re-verifies the image, then waits for the boot ROM to reboot. Unimplemented roles (UART decoder, SWD/CMSIS-DAP, SPI/I2C programmer) are listed as unavailable.
+
+### Changed
+- CLI version is 0.8.0; `odt --help` documents the intake and Pico commands.
+- `OfflineResearcher.SearchAsync` no longer carries a spurious `async` state machine.
+
+### Fixed
+- Decimal values in objectives ("stay under 3.3 V") were split at the period and lost their constraint; sentence splitting now only breaks on punctuation followed by whitespace.
+
+## [0.7.0] - December 2026
+
+### Added
+
+#### Cross-platform workbench (Debian/Ubuntu Linux + Windows 11)
+- `OpenDeviceToolkit.Cli` (`odt`): a real command-line workbench over the same Core/Android/Hardware libraries, with `env`, `usb`, `scan`, `inspect`, `deep-scan`, `report`, `fastboot`, `firmware validate`, `pinout`, `research`, `probe`, `ai` and `config`/`workspace` commands. This is the supported Linux interface; the WinForms GUI remains Windows-only.
+- `PlatformPaths`: per-platform config/data directories, workspace default, executable naming and Unix execute-bit handling. No code assumes `D:\`, `%APPDATA%` or `.exe` any more.
+- Linux USB inventory from `/sys/bus/usb/devices` alongside the existing Windows WMI backend, including Android/RP2040 VID detection.
+- Linux-aware tool discovery: `ANDROID_HOME`/`ANDROID_SDK_ROOT`, `/usr/lib/android-sdk`, `/opt/android-sdk`, `~/Android/Sdk`, `/usr/bin`, `/snap/bin`, plus execute-bit checking.
+- Cross-platform AI key protection: Windows DPAPI (unchanged format) or AES-256-GCM with a 0600 key file on Linux/macOS.
+- Environment diagnostics now report OS, runtime, config path, workspace writability, ADB/Fastboot, USB inventory, Linux USB permissions and serial ports, each as Pass/Warning/Fail/Unknown.
+- `scripts/build-release.sh` (linux-x64 `odt` + win-x64 GUI), `scripts/install-linux.sh` (user prefix, launcher, optional udev rules), rewritten `installer-output/install-odt.ps1`, and `docs/INSTALL.md`.
+- CI now builds and tests on both `ubuntu-latest` and `windows-latest`.
+
+### Changed
+- Configuration is loaded from the per-user config directory first, then a file shipped next to the executable, and is always **saved** to the per-user directory (install directories may be read-only).
+- `Workspace` uses the platform default (`D:\OpenDeviceToolkit` when present, else Documents; `~/OpenDeviceToolkit` on Linux).
+- Speech recognition/synthesis moved into the Windows-only App project and degrades to "unavailable" instead of throwing when no engine exists.
+- The RP2040 serial controller now speaks the firmware's actual line protocol (`HELLO`/`SAFE`/`VOLTAGE`/`SNIFF`/`CAPTURE`), auto-detects `/dev/ttyACM*` and `COMx`, and reports protocol engines the firmware does not implement as unavailable. The fake USB-HID transport was removed.
+- `README.md`, `ARCHITECTURE.md`, `HANDOFF.md` and `ROADMAP.md` now describe the implemented cross-platform behaviour and the remaining limits.
+
+### Fixed
+- Firmware validation no longer reports `Verified` when no checksum/size/model was supplied; it returns the new `Unverified` status instead.
+- `RecoveryWorkflow` no longer claims a backup was created when no backup provider is bound.
+- `ResearchSession.Save`/`Load`/`LoadAll` now round-trip sessions through an explicit serialization record (previously saved files could not be read back).
+- `OfflineResearcher` no longer throws on devices without a manufacturer string (common on Linux), which silently discarded its results.
+- `ResearchPlan.CompleteCurrentStep` now reports success after completing the final step.
+- Research result/hypothesis display text no longer leaks colour names (`[Red]`) into user-visible strings.
+- Voice intent detection matches multi-word synonyms ("what can", "plugged in") and treats device-directed instructions ("put my qualcomm device in edl mode") as objectives instead of scan requests.
+- `EnvironmentDiagnostics` no longer reports the Fastboot check twice.
+- The test project targets `net8.0` (not `net8.0-windows`) and no longer references the WinForms app, so the suite runs on Linux; test files written against non-existent APIs were repaired.
+
 ## Unreleased
 
 ### Added

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>odt</AssemblyName>
+    <RootNamespace>OpenDeviceToolkit.Cli</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>true</WarningsAsErrors>
+    <Company>OpenDeviceToolkit</Company>
+    <Copyright>Copyright © 2026</Copyright>
+    <Version>0.9.0</Version>
+    <Description>Open Device Toolkit cross-platform command-line workbench</Description>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeviceToolkit.Core\OpenDeviceToolkit.Core.csproj" />
+    <ProjectReference Include="..\OpenDeviceToolkit.Android\OpenDeviceToolkit.Android.csproj" />
+    <ProjectReference Include="..\OpenDeviceToolkit.Hardware\OpenDeviceToolkit.Hardware.csproj" />
+    <ProjectReference Include="..\OpenDeviceToolkit.Voice\OpenDeviceToolkit.Voice.csproj" />
+  </ItemGroup>
+
+</Project>

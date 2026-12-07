@@ -1,8 +1,8 @@
 # Open Device Toolkit Roadmap
 
-**Project Goal**: A Windows workbench for identifying, inspecting, documenting, diagnosing, backing up, programming, recovering, reverse-engineering, and repurposing electronic devices.
+**Project Goal**: A Windows and Linux workbench for identifying, inspecting, documenting, diagnosing, backing up, programming, recovering, reverse-engineering, and repurposing electronic devices.
 
-**Current Focus**: Stabilizing foundation, Research Engine complete, RP2040 hardware communication implemented
+**Current Focus**: 0.9 shipped - one-click installers for Windows 11 and Debian/Ubuntu Linux, offline voice intake, and photo analysis through a free web AI with no API key
 
 ---
 
@@ -22,6 +22,16 @@ The repository is the authoritative project memory. Important requirements and d
 ---
 
 ## Milestones
+
+### 0.9 - One-click install, voice, photos [COMPLETE]
+- [x] Guided one-file setup program for Linux and Windows (payload embedded, PATH/shortcuts/uninstall, model download, install verification)
+- [x] Offline speech-to-text in the CLI (`tiny.en`, 75 MB, no key)
+- [x] Deterministic objective parsing (`odt ask`, `odt plan`)
+- [x] Photo analysis through the operator's own signed-in free web chat (Google AI Studio, Gemini, ChatGPT, Copilot, Claude)
+- [x] Paste-back fallback (`odt photo --manual` / `--import`) and evidence reports
+- [x] Pico BOOTSEL detection and verified UF2 flashing
+- [ ] Per-chipset Pico firmware catalog (UART/SPI/I2C/SWD roles are still firmware work)
+- [ ] Protocol workspace for the undocumented joystick-internal interface
 
 ### 0.1 Alpha - Device Reconnaissance [COMPLETE]
 - [x] Repository and architecture baseline
@@ -76,6 +86,19 @@ The repository is the authoritative project memory. Important requirements and d
 - [ ] LG provider
 - [ ] Qualcomm provider
 - [ ] External plugin loading
+
+### 0.7 - Cross-Platform Workbench [COMPLETE]
+- [x] `odt` cross-platform CLI over the shared libraries (env, usb, scan, inspect, deep-scan, report, fastboot, firmware, pinout, research, probe, ai, config)
+- [x] `PlatformPaths` platform abstraction (config/data dirs, workspace default, executable naming, Unix permissions)
+- [x] Linux USB inventory via `/sys/bus/usb/devices` (Windows WMI backend retained)
+- [x] Linux-aware Android SDK / tool discovery
+- [x] Cross-platform at-rest key protection (DPAPI on Windows, AES-256-GCM on Unix)
+- [x] Environment diagnostics with per-platform checks (USB permissions, serial ports)
+- [x] Release + install tooling for both platforms (build-release.sh, install-linux.sh, install-odt.ps1, docs/INSTALL.md)
+- [x] CI matrix: build and test on ubuntu-latest and windows-latest
+- [x] Test suite runs on Linux (net8.0, 241 tests)
+- [ ] Cross-platform desktop UI (Avalonia or similar) - Linux currently uses the CLI
+- [ ] Speech on non-Windows platforms
 
 ### 0.6 - Experimental Research Engine [PARTIALLY COMPLETE - MAJOR PROGRESS]
 

@@ -1,279 +1,96 @@
-# Open Device Toolkit - Windows 11 Installer Guide
+# Open Device Toolkit - Installer Guide
 
-## Quick Start - What You Need to Do
+The authoritative, user-facing instructions live in [`docs/INSTALL.md`](../docs/INSTALL.md).
+This page is the short packaging guide for maintainers.
 
-You want **two things**:
-1. **Windows 11 Application** - Runs on your computer
-2. **RP2040 Firmware** - Flashes to your Raspberry Pi Pico
+## Products
 
-Here are your options:
+| Product | Project | Runtime | Output |
+| --- | --- | --- | --- |
+| Windows GUI | `src/OpenDeviceToolkit.App` | `net8.0-windows` (WinForms) | `OpenDeviceToolkit.App.exe` |
+| Linux CLI | `src/OpenDeviceToolkit.Cli` | `net8.0` | `odt` |
+| One-click setup | `src/OpenDeviceToolkit.Setup` | `net8.0` | `OpenDeviceToolkitSetup(.exe)` with the payload embedded |
+| Shared libraries | `Core`, `Android`, `Hardware`, `Voice` | `net8.0` | class libraries |
 
----
+Both products are published self-contained, so end users do not need the .NET
+runtime installed. The setup program is also self-contained: the ZIP in
+`artifacts/dist` contains one executable and a README.
 
-## OPTION A: Use Pre-Built Files (Fastest)
+## Build both packages
 
-### If you have .NET 8 SDK installed:
+```bash
+./scripts/build-release.sh
+```
 
-1. **Build the Windows App:**
-   ```powershell
-   cd /workspace/github__jeridj1__OpenDeviceToolkit
-   .\scripts\build-windows-installer.ps1
-   ```
-   
-   This creates: `installer-output\OpenDeviceToolkit-0.6-windows-x64\`
+This produces:
 
-2. **Install:**
-   - Navigate to: `installer-output\OpenDeviceToolkit-0.6-windows-x64\`
-   - Run: `install.bat` (as Administrator)
-   - Follow prompts
+```text
+artifacts/
+├── linux-x64/     odt                     (self-contained single file)
+└── win-x64/       OpenDeviceToolkit.App.exe (self-contained single file)
+```
 
-3. **Flash RP2040:**
-   - Navigate to: `firmware\rp2040-bridge\`
-   - You need to **build the firmware first** (see below)
-   - Then drag-and-drop the `.uf2` file onto your Pico
+Options:
 
----
+* `--framework-dependent` - smaller output, but the target machine needs .NET 8.
+* `--skip-windows` / `--skip-linux` - build only one product.
 
-## OPTION B: Complete Package (Recommended)
+The Windows GUI can be published from Linux or macOS because the script sets
+`-p:EnableWindowsTargeting=true`.
 
-### This creates everything in one package:
+## Installing
+
+### Debian / Ubuntu
+
+```bash
+./scripts/install-linux.sh              # ~/.local
+./scripts/install-linux.sh --prefix /opt/odt
+sudo ./scripts/install-linux.sh --udev  # udev rules only
+./scripts/install-linux.sh --uninstall
+```
+
+The script copies the publish output, links `odt` into `<prefix>/bin`, writes a
+desktop launcher, and verifies that the installed binary runs. It never installs
+system packages on its own; missing prerequisites are printed as commands for
+the user to run.
+
+### Windows 10/11
 
 ```powershell
-cd /workspace/github__jeridj1__OpenDeviceToolkit
-.\scripts\create-installer-package.ps1
+powershell -ExecutionPolicy Bypass -File .\installer-output\install-odt.ps1
 ```
 
-This creates: `installer-output\OpenDeviceToolkit-0.6-Windows-Package\`
+The installer:
 
-Contains:
-- `OpenDeviceToolkit-App/` - Windows application (needs building)
-- `RP2040-Firmware/` - All firmware source and build scripts
-- `Documentation/` - Complete guides
-- `Scripts/` - Helper scripts
+1. queries the GitHub releases API for a Windows x64 ZIP asset,
+2. extracts it into the install directory (per-user by default),
+3. verifies `OpenDeviceToolkit.App.exe` exists,
+4. optionally creates Start Menu/Desktop shortcuts and downloads RP2040 firmware sources,
+5. writes `uninstall.bat` and fails loudly (non-zero exit) when no release asset exists.
 
-### Then:
+`-InstallPath "C:\Program Files\OpenDeviceToolkit"` installs system-wide and
+requires an elevated PowerShell session.
 
-1. **Build the firmware** (see below)
-2. **Build the application** (see below)
-3. **Install** by running: `OpenDeviceToolkit-App\install.bat`
+## CI
 
----
+`.github/workflows/build.yml` runs two jobs:
 
-## Building the RP2040 Firmware
+* **linux** - builds Core/Android/Hardware/CLI, runs the test suite, publishes
+  `artifacts/linux-x64/odt`, smoke-tests `odt --version`, uploads the artifact.
+* **windows** - builds the full solution (including the WinForms GUI), runs the
+  tests, publishes and verifies `OpenDeviceToolkit.App.exe`, uploads the artifact.
 
-### What you need:
-- Raspberry Pi Pico SDK: https://github.com/raspberrypi/pico-sdk
-- ARM GNU Toolchain: https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
-- CMake: https://cmake.org/download/
+`build-installer.yml` and `build-full-installer.yml` remain the Windows-only
+installer/bundled-ADB packaging workflows. Both consume the same projects.
 
-### Quick setup:
+## Firmware
 
-1. **Install Pico SDK:**
-   ```bash
-   git clone https://github.com/raspberrypi/pico-sdk.git
-   cd pico-sdk
-   git submodule update --init --recursive
-   ```
+The RP2040 bridge firmware is source-only in this repository. Build it with the
+Pico SDK; see `firmware/rp2040-bridge/README.md`. Prebuilt `.uf2` files are not
+committed and the installers do not pretend to provide one.
 
-2. **Install ARM Toolchain:**
-   - Download from ARM website
-   - Set environment variable: `PICO_TOOLCHAIN_PATH=C:\path\to\arm-none-eabi-bin`
+## Safety
 
-3. **Set environment variables:**
-   ```powershell
-   $env:PICO_SDK_PATH = "C:\path\to\pico-sdk"
-   $env:PICO_TOOLCHAIN_PATH = "C:\path\to\arm-none-eabi-bin"
-   ```
-
-4. **Build firmware:**
-   ```powershell
-   cd firmware\rp2040-bridge
-   .\build-firmware.ps1
-   ```
-   
-   This creates: `odt_rp2040_bridge.uf2`
-
-5. **Flash to Pico:**
-   - Hold BOOTSEL button
-   - Plug into USB
-   - Release BOOTSEL
-   - Drag and drop `odt_rp2040_bridge.uf2` onto RPI-RP2 drive
-
----
-
-## Building the Windows Application
-
-### What you need:
-- .NET 8 SDK: https://dotnet.microsoft.com/download/dotnet/8.0
-
-### Build:
-
-```powershell
-cd /workspace/github__jeridj1__OpenDeviceToolkit
-
-# Restore and build
-dotnet restore
-dotnet build --configuration Release
-
-# Publish as self-contained single file
-dotnet publish src/OpenDeviceToolkit.App/OpenDeviceToolkit.App.csproj \
-    --configuration Release \
-    --runtime win-x64 \
-    --self-contained true \
-    /p:PublishSingleFile=true \
-    --output .\installer-output\app\publish
-```
-
-This creates: `installer-output\app\publish\OpenDeviceToolkit.App.exe`
-
----
-
-## What You Get
-
-### Windows Application Features:
-- ✅ Natural language voice interaction
-- ✅ Android device discovery (ADB/Fastboot)
-- ✅ USB device enumeration
-- ✅ RP2040 hardware bridge control
-- ✅ Guided probe workflow
-- ✅ Logic analyzer with waveform display
-- ✅ Research engine (GitHub, XDA, offline)
-- ✅ Pinout database (10+ chips)
-- ✅ Firmware validation
-- ✅ Recovery workflows
-- ✅ E-Waste Mode for experimental research
-
-### RP2040 Firmware Features:
-- ✅ USB serial communication (115200 baud)
-- ✅ GPIO control (high-impedance safe mode)
-- ✅ ADC voltage measurement
-- ✅ PIO logic capture
-- ✅ Commands: HELLO, SAFE, VOLTAGE, SNIFF, CAPTURE
-
----
-
-## For Your Tesla Neurio W2-tesla
-
-### What you'll do:
-
-1. **Install ODT on Windows 11** (using one of the methods above)
-
-2. **Flash your RP2040** (Raspberry Pi Pico) with ODT firmware
-
-3. **Connect to your Neurio:**
-   - Solder wires to the unmarked jumper pads
-   - Connect to RP2040 GPIO pins
-   - Note which wire goes to which pad
-
-4. **Start ODT and click "RP2040 Bridge"**
-   - Follow the guided probe workflow
-   - Measure voltage on each pad
-   - Identify power, ground, and data lines
-   - Test for UART, SPI, I2C, JTAG, SWD
-
-5. **Enable E-Waste Mode** when prompted (understand the risks!)
-
-6. **Let ODT systematically explore** the device to find:
-   - Debug UART interfaces
-   - Programming interfaces (JTAG/SWD)
-   - Internal communication protocols
-   - Firmware extraction possibilities
-   - Wireless configuration options
-
----
-
-## Quick Reference: Files Created
-
-```
-installer-output/
-├── OpenDeviceToolkit-0.6-Windows-Package/
-│   ├── OpenDeviceToolkit-App/
-│   │   ├── install.bat                    # Install the Windows app
-│   │   ├── uninstall.bat                  # Uninstall
-│   │   └── create-shortcut.bat            # Create Start Menu entry
-│   │
-│   ├── RP2040-Firmware/
-│   │   ├── main.c                         # Firmware source
-│   │   ├── logic_capture.c                # Logic capture code
-│   │   ├── logic_capture.pio              # PIO program
-│   │   ├── CMakeLists.txt                 # Build config
-│   │   ├── build-firmware.bat             # Windows build script
-│   │   ├── build-firmware.ps1             # PowerShell build script
-│   │   ├── FLASHING_GUIDE.txt             # Complete flashing guide
-│   │   └── README.md                      # Firmware docs
-│   │
-│   ├── Documentation/
-│   │   ├── USER_GUIDE.txt                 # Complete user guide
-│   │   ├── QUICK_START.txt                # Quick start
-│   │   ├── COMMAND_LINE.txt               # CLI usage
-│   │   └── LICENSE.txt                    # License
-│   │
-│   ├── Scripts/
-│   │   └── build-all.bat                  # Build everything
-│   │
-│   ├── README.txt                          # Main readme
-│   └── PACKAGE_SUMMARY.txt                # Package info
-│
-├── build-windows-installer.ps1           # Windows app builder
-└── create-installer-package.ps1           # Complete package creator
-```
-
----
-
-## Troubleshooting
-
-### .NET 8 not found:
-- Install from: https://dotnet.microsoft.com/download/dotnet/8.0
-- Verify: `dotnet --version` should show 8.x.x
-
-### Pico SDK not found:
-- Clone from: https://github.com/raspberrypi/pico-sdk
-- Set: `PICO_SDK_PATH` environment variable
-
-### ARM toolchain not found:
-- Download from: https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
-- Set: `PICO_TOOLCHAIN_PATH` environment variable
-
-### RP2040 not detected:
-- Check USB cable (must be data-capable, not power-only)
-- Try different USB port
-- Verify firmware is flashed (RPI-RP2 drive should appear when in bootloader mode)
-
-### Application won't start:
-- Verify .NET 8 is installed
-- Try running from command prompt to see error
-- Check all files were copied
-
----
-
-## Need Help?
-
-- **GitHub**: https://github.com/jeridj1/OpenDeviceToolkit
-- **Documentation**: Check the `Documentation/` folder
-- **Build Issues**: Run the PowerShell scripts from PowerShell (not CMD)
-
----
-
-## Summary: Your Next Steps
-
-1. ✅ **Decide**: Use Option A (fast) or Option B (complete package)
-
-2. ✅ **Build**: 
-   - Run the appropriate PowerShell script
-   
-3. ✅ **Install**:
-   - Run `install.bat` as Administrator
-
-4. ✅ **Flash RP2040**:
-   - Build firmware using `build-firmware.ps1`
-   - Drag and drop `.uf2` file onto Pico
-
-5. ✅ **Use with Tesla Neurio**:
-   - Connect wires to jumper pads
-   - Run ODT
-   - Click "RP2040 Bridge"
-   - Start exploring!
-
----
-
-**You now have everything you need to create a standalone Windows 11 installer and RP2040 firmware for your Tesla Neurio W2-tesla repurposing project!**
+* RP2040 GPIO is not 5V tolerant.
+* E-Waste Mode allows irreversible operations and requires repeated confirmation.
+* Every state-changing device operation passes through `OperationGuard`.

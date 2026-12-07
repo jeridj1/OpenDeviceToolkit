@@ -15,8 +15,10 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.11" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
+    <!-- Cross-platform serial port discovery for the environment report. -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.11" />
+    <!-- System.Management is Windows-only at runtime; every WMI call site is guarded by OperatingSystem.IsWindows(). -->
     <PackageReference Include="System.Management" Version="10.0.11" />
-    <PackageReference Include="System.Speech" Version="10.0.11" />
   </ItemGroup>
 
 </Project>

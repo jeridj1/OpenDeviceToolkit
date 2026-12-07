@@ -4,49 +4,50 @@ namespace OpenDeviceToolkit.Tests;
 
 public sealed class WorkspaceTests
 {
+    private static string NewTempRoot() =>
+        Path.Combine(Path.GetTempPath(), "odt-workspace-" + Guid.NewGuid().ToString("N"));
+
     [Fact]
     public void Constructor_WithNullRoot_UsesDefaultPath()
     {
         var workspace = new Workspace(null);
-        
-        // Should use D:\OpenDeviceToolkit or Documents\OpenDeviceToolkit
-        Assert.NotNull(workspace.Root);
-        Assert.NotEmpty(workspace.Root);
+
+        Assert.Equal(PlatformPaths.DefaultWorkspacePath, workspace.Root);
+        Assert.True(Path.IsPathRooted(workspace.Root));
     }
 
     [Fact]
     public void Constructor_WithEmptyRoot_UsesDefaultPath()
     {
         var workspace = new Workspace(string.Empty);
-        
-        Assert.NotNull(workspace.Root);
-        Assert.NotEmpty(workspace.Root);
+
+        Assert.Equal(PlatformPaths.DefaultWorkspacePath, workspace.Root);
     }
 
     [Fact]
     public void Constructor_WithCustomRoot_UsesProvidedPath()
     {
-        var customPath = @"C:\Custom\Workspace";
+        var customPath = NewTempRoot();
         var workspace = new Workspace(customPath);
-        
-        Assert.Equal(customPath, workspace.Root);
+
+        Assert.Equal(Path.GetFullPath(customPath), workspace.Root);
     }
 
     [Fact]
     public void Constructor_WithRelativePath_ConvertsToAbsolute()
     {
-        var relativePath = @"..\test";
-        var workspace = new Workspace(relativePath);
-        
-        Assert.StartsWith(Path.GetPathRoot(Environment.CurrentDirectory), workspace.Root);
+        var workspace = new Workspace(Path.Combine("..", "odt-test"));
+
+        Assert.True(Path.IsPathRooted(workspace.Root));
+        Assert.Equal(Path.GetFullPath(Path.Combine("..", "odt-test")), workspace.Root);
     }
 
     [Fact]
     public void Properties_ReturnCorrectPaths()
     {
-        var root = @"C:\Test";
+        var root = NewTempRoot();
         var workspace = new Workspace(root);
-        
+
         Assert.Equal(Path.Combine(root, "Reports"), workspace.Reports);
         Assert.Equal(Path.Combine(root, "Logs"), workspace.Logs);
         Assert.Equal(Path.Combine(root, "Backups"), workspace.Backups);
@@ -60,13 +61,13 @@ public sealed class WorkspaceTests
     [Fact]
     public void EnsureDirectories_CreatesAllDirectories()
     {
-        var tempPath = Path.Combine(Path.GetTempPath(), "odt-test-" + Guid.NewGuid().ToString("N"));
+        var tempPath = NewTempRoot();
         var workspace = new Workspace(tempPath);
-        
+
         try
         {
             workspace.EnsureDirectories();
-            
+
             Assert.True(Directory.Exists(workspace.Root));
             Assert.True(Directory.Exists(workspace.Reports));
             Assert.True(Directory.Exists(workspace.Logs));
@@ -79,11 +80,8 @@ public sealed class WorkspaceTests
         }
         finally
         {
-            // Clean up
             if (Directory.Exists(tempPath))
-            {
                 Directory.Delete(tempPath, recursive: true);
-            }
         }
     }
 }

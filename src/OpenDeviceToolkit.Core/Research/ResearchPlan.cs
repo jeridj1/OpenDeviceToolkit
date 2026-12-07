@@ -32,16 +32,20 @@ public sealed class ResearchPlan
     
     public bool Advance() => _currentStepIndex + 1 < _steps.Count && ++_currentStepIndex >= 0;
     
+    /// <summary>
+    /// Marks the current step finished and moves to the next one. Returns true when
+    /// a step was completed (including the final step, where no next step exists).
+    /// </summary>
     public bool CompleteCurrentStep(bool success, string? result = null)
     {
-        if (CurrentStep != null)
-        {
-            CurrentStep.CompletedAt = DateTime.UtcNow;
-            CurrentStep.Success = success;
-            CurrentStep.Result = result;
-            return Advance();
-        }
-        return false;
+        if (CurrentStep is null)
+            return false;
+
+        CurrentStep.CompletedAt = DateTime.UtcNow;
+        CurrentStep.Success = success;
+        CurrentStep.Result = result;
+        Advance();
+        return true;
     }
     
     public static ResearchPlan FromHypothesis(ResearchSession session, ResearchHypothesis hypothesis)

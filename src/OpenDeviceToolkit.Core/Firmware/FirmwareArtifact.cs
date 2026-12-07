@@ -9,6 +9,8 @@ public enum FirmwareValidationStatus
 {
     /// <summary>Acquired but not yet validated.</summary>
     Unknown,
+    /// <summary>Hashed, but no expected checksum, size or model was supplied, so nothing could be verified.</summary>
+    Unverified,
     /// <summary>Checksum, size, and model all match expectations.</summary>
     Verified,
     /// <summary>Computed SHA-256 does not match the expected checksum.</summary>

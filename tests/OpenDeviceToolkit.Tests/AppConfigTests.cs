@@ -1,201 +1,132 @@
+using System.Text.Json;
 using OpenDeviceToolkit.Core;
 
 namespace OpenDeviceToolkit.Tests;
 
 public sealed class AppConfigTests
 {
-    private readonly string _tempDir;
-
-    public AppConfigTests()
+    private static string WriteConfig(string json)
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), "odt-config-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    ~AppConfigTests()
-    {
-        try
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-        catch
-        {
-            // Best effort cleanup
-        }
+        var path = Path.Combine(Path.GetTempPath(), "odt-config-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+        return path;
     }
 
     [Fact]
-    public void Load_WithMissingFile_ReturnsDefaults()
+    public void TryLoadFrom_MissingFile_ReturnsNull()
     {
-        // Set up a temporary directory without config file
-        var originalBaseDir = AppContext.BaseDirectory;
-        
-        try
-        {
-            // Temporarily change the base directory
-            // Note: AppContext.BaseDirectory is read-only, so we'll test the Load method directly
-            var config = AppConfig.Load();
-            
-            // Should return defaults
-            Assert.NotNull(config);
-            Assert.NotNull(config.Workspace);
-            Assert.NotNull(config.Adb);
-            Assert.NotNull(config.Logging);
-        }
-        finally
-        {
-            // Restore original
-        }
+        var missing = Path.Combine(Path.GetTempPath(), "odt-missing-" + Guid.NewGuid().ToString("N") + ".json");
+        Assert.Null(AppConfig.TryLoadFrom(missing));
     }
 
     [Fact]
-    public void Load_WithValidFile_ReturnsConfiguredValues()
+    public void Load_WithNoConfigFile_ReturnsDefaults()
     {
-        var configPath = Path.Combine(_tempDir, "appsettings.json");
-        var expectedRoot = @"C:\Custom\Workspace";
+        var config = AppConfig.Load();
+
+        Assert.NotNull(config);
+        Assert.NotNull(config.Workspace);
+        Assert.NotNull(config.Adb);
+        Assert.NotNull(config.Logging);
+        Assert.NotNull(config.Ai);
+        Assert.False(string.IsNullOrWhiteSpace(config.Workspace.RootPath));
+    }
+
+    [Fact]
+    public void TryLoadFrom_WithValidFile_ReturnsConfiguredValues()
+    {
+        var expectedRoot = Path.Combine(Path.GetTempPath(), "odt-workspace");
         var json = $$"""
-{
-  "workspace": {
-    "rootPath": "{{expectedRoot}}",
-    "ensureDirectoriesOnStartup": false
-  },
-  "adb": {
-    "customPath": "C:\\Custom\\adb",
-    "timeoutSeconds": 15
-  },
-  "logging": {
-    "logLevel": "Debug",
-    "maxFileSizeBytes": 5242880,
-    "retainDays": 14
-  }
-}
-"""";
-        
-        File.WriteAllText(configPath, json);
-        
-        // Temporarily set the base directory for testing
-        // Since we can't change AppContext.BaseDirectory, we'll use a test helper
-        var config = LoadConfigFromPath(configPath);
-        
-        Assert.Equal(expectedRoot, config.Workspace.RootPath);
-        Assert.False(config.Workspace.EnsureDirectoriesOnStartup);
-        Assert.Equal("C:\\Custom\\adb", config.Adb.CustomPath);
-        Assert.Equal(15, config.Adb.TimeoutSeconds);
-        Assert.Equal("Debug", config.Logging.LogLevel);
-        Assert.Equal(5242880, config.Logging.MaxFileSizeBytes);
-        Assert.Equal(14, config.Logging.RetainDays);
+        {
+          "workspace": { "rootPath": {{JsonSerializer.Serialize(expectedRoot)}} },
+          "adb": { "customPath": "/opt/platform-tools" },
+          "logging": { "logLevel": "Debug", "maxFileSizeKB": 5120, "retentionDays": 14 },
+          "research": { "enableOnlineSearch": false }
+        }
+        """;
+        var path = WriteConfig(json);
+
+        try
+        {
+            var config = AppConfig.TryLoadFrom(path);
+
+            Assert.NotNull(config);
+            Assert.Equal(expectedRoot, config!.Workspace.RootPath);
+            Assert.Equal("/opt/platform-tools", config.Adb.CustomPath);
+            Assert.Equal("Debug", config.Logging.LogLevel);
+            Assert.Equal(5120, config.Logging.MaxFileSizeKB);
+            Assert.Equal(14, config.Logging.RetentionDays);
+            Assert.False(config.Research.EnableOnlineSearch);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]
-    public void Save_AndLoad_RoundTrip()
+    public void SerializeRoundTrip_PreservesValues()
     {
-        var configPath = Path.Combine(_tempDir, "appsettings.json");
-        
-        var originalConfig = new AppConfig
+        var original = new AppConfig
         {
-            Workspace = new WorkspaceConfig
-            {
-                RootPath = @"D:\Test\Workspace",
-                EnsureDirectoriesOnStartup = true
-            },
-            Adb = new AdbConfig
-            {
-                CustomPath = null,
-                SearchPaths = new List<string> { "custom-path" },
-                TimeoutSeconds = 20
-            },
-            Logging = new LoggingConfig
-            {
-                LogLevel = "Warning",
-                MaxFileSizeBytes = 20971520,
-                RetainDays = 60
-            }
+            Workspace = new WorkspaceConfig { RootPath = Path.Combine(Path.GetTempPath(), "odt-rt") },
+            Adb = new AdbConfig { SearchPaths = new List<string> { "platform-tools" } },
+            Logging = new LoggingConfig { LogLevel = "Warning", RetentionDays = 60 }
         };
-        
-        File.WriteAllText(configPath, System.Text.Json.JsonSerializer.Serialize(originalConfig, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-        
-        var loadedConfig = LoadConfigFromPath(configPath);
-        
-        Assert.Equal(originalConfig.Workspace.RootPath, loadedConfig.Workspace.RootPath);
-        Assert.Equal(originalConfig.Workspace.EnsureDirectoriesOnStartup, loadedConfig.Workspace.EnsureDirectoriesOnStartup);
-        Assert.Equal(originalConfig.Adb.TimeoutSeconds, loadedConfig.Adb.TimeoutSeconds);
-        Assert.Equal(originalConfig.Logging.LogLevel, loadedConfig.Logging.LogLevel);
+
+        var json = JsonSerializer.Serialize(original);
+        var path = WriteConfig(json);
+
+        try
+        {
+            var loaded = AppConfig.TryLoadFrom(path);
+            Assert.NotNull(loaded);
+            Assert.Equal(original.Workspace.RootPath, loaded!.Workspace.RootPath);
+            Assert.Equal("platform-tools", Assert.Single(loaded.Adb.SearchPaths));
+            Assert.Equal("Warning", loaded.Logging.LogLevel);
+            Assert.Equal(60, loaded.Logging.RetentionDays);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void UserConfigPath_IsAbsoluteAndPlatformAppropriate()
+    {
+        var path = AppConfig.UserConfigPath;
+
+        Assert.True(Path.IsPathRooted(path), "Configuration path must be absolute: " + path);
+        Assert.Contains("settings.json", path, StringComparison.OrdinalIgnoreCase);
+
+        if (!OperatingSystem.IsWindows())
+            Assert.DoesNotContain("\\", path, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ToWorkspace_WithValidConfig_ReturnsWorkspace()
     {
-        var config = new WorkspaceConfig
-        {
-            RootPath = @"C:\Test\Workspace"
-        };
-        
-        var workspace = config.ToWorkspace();
-        
-        Assert.Equal(@"C:\Test\Workspace", workspace.Root);
+        var root = Path.Combine(Path.GetTempPath(), "odt-config-workspace");
+        var workspace = new WorkspaceConfig { RootPath = root }.ToWorkspace();
+
+        Assert.Equal(Path.GetFullPath(root), workspace.Root);
     }
 
     [Fact]
     public void ToWorkspace_WithEmptyRootPath_UsesDefault()
     {
-        var config = new WorkspaceConfig
-        {
-            RootPath = string.Empty
-        };
-        
-        var workspace = config.ToWorkspace();
-        
-        // Should use default path
-        Assert.NotNull(workspace.Root);
-        Assert.NotEmpty(workspace.Root);
+        var workspace = new WorkspaceConfig { RootPath = string.Empty }.ToWorkspace();
+
+        Assert.False(string.IsNullOrWhiteSpace(workspace.Root));
+        Assert.True(Path.IsPathRooted(workspace.Root));
+        Assert.Equal(PlatformPaths.DefaultWorkspacePath, workspace.Root);
     }
 
     [Fact]
     public void Config_Current_ReturnsSingleton()
     {
-        var config1 = Config.Current;
-        var config2 = Config.Current;
-        
-        Assert.Same(config1, config2);
+        Assert.Same(Config.Current, Config.Current);
     }
 
     [Fact]
-    public void Config_Reload_RefreshesConfiguration()
+    public void Config_Reload_DoesNotThrow()
     {
-        var configPath = Path.Combine(_tempDir, "appsettings.json");
-        
-        // Create initial config
-        File.WriteAllText(configPath, "{ \"workspace\": { \"rootPath\": \"C:\\Initial\\Path\" } }");
-        
-        // Note: We can't easily test Reload without mocking AppContext.BaseDirectory
-        // This test verifies the method exists and doesn't throw
         Config.Reload();
-        
-        // Should not throw
-        Assert.True(true);
-    }
-
-    // Helper method to load config from a specific path
-    private static AppConfig LoadConfigFromPath(string configPath)
-    {
-        if (!File.Exists(configPath))
-        {
-            return new AppConfig();
-        }
-
-        try
-        {
-            var json = File.ReadAllText(configPath);
-            var options = new System.Text.Json.JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true,
-                WriteIndented = true
-            };
-            return System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json, options) ?? new AppConfig();
-        }
-        catch
-        {
-            return new AppConfig();
-        }
+        Assert.NotNull(Config.Current);
     }
 }

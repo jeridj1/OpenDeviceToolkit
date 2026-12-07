@@ -95,7 +95,14 @@ public static class VoiceIntentDetector
         foreach (var kvp in IntentKeywords)
         {
             if (inputWords.Any(w => w.Equals(kvp.Key, StringComparison.OrdinalIgnoreCase))) return new VoiceCommand { Type = kvp.Value };
-            if (Synonyms.TryGetValue(kvp.Key, out var synonyms) && inputWords.Any(w => synonyms.Contains(w, StringComparer.OrdinalIgnoreCase))) return new VoiceCommand { Type = kvp.Value };
+            if (!Synonyms.TryGetValue(kvp.Key, out var synonyms)) continue;
+
+            // Synonyms may be phrases ("what can", "plugged in"), so match those
+            // against the whole sentence instead of a single token.
+            if (synonyms.Any(s => s.Contains(' ')
+                    ? input.Contains(s, StringComparison.OrdinalIgnoreCase)
+                    : inputWords.Any(w => w.Equals(s, StringComparison.OrdinalIgnoreCase))))
+                return new VoiceCommand { Type = kvp.Value };
         }
         return new VoiceCommand { Type = VoiceCommandType.Unknown };
     }
@@ -117,9 +124,22 @@ public static class VoiceIntentDetector
     {
         var deviceKeywords = new[] { "phone", "device", "board", "chip", "hardware", "gadget" };
         var hasDeviceKeyword = deviceKeywords.Any(k => input.Contains(k, StringComparison.OrdinalIgnoreCase));
+        if (!hasDeviceKeyword)
+            return false;
+
         var actionKeywords = IntentKeywords.Keys.ToArray();
-        var hasActionKeyword = actionKeywords.Any(k => input.Contains(k, StringComparison.OrdinalIgnoreCase));
-        return hasDeviceKeyword && !hasActionKeyword;
+        if (actionKeywords.Any(k => input.Contains(k, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        // A sentence that asks for something to be done is an objective, not a
+        // device identification request ("put my qualcomm device in edl mode").
+        var instructionVerbs = new[]
+        {
+            "put", "set", "make", "get", "turn", "enter", "force", "enable", "disable",
+            "flash", "install", "erase", "boot", "dump", "extract", "read", "write",
+            "connect", "mount", "unmount", "restore", "back up", "backup", "test", "probe"
+        };
+        return !instructionVerbs.Any(v => input.Contains(v, StringComparison.OrdinalIgnoreCase));
     }
     
     private static string? ExtractDevice(string input, VoiceContext context)

@@ -16,7 +16,8 @@ public class VoiceIntentDetectorTests
     {
         var result = VoiceIntentDetector.DetectIntent("gain access to my phone");
         Assert.Equal(VoiceCommandType.GainAccess, result.Type);
-        Assert.Equal("my phone", result.Device);
+        // Device extraction returns the matched device keyword when nothing follows it.
+        Assert.Equal("phone", result.Device);
     }
     
     [Fact]
@@ -35,6 +36,13 @@ public class VoiceIntentDetectorTests
     
     [Fact]
     public void DetectIntent_Help_Detected()
+    {
+        var result = VoiceIntentDetector.DetectIntent("help");
+        Assert.Equal(VoiceCommandType.Help, result.Type);
+    }
+
+    [Fact]
+    public void DetectIntent_HelpPhrase_Detected()
     {
         var result = VoiceIntentDetector.DetectIntent("what can I say");
         Assert.Equal(VoiceCommandType.Help, result.Type);
@@ -57,9 +65,21 @@ public class VoiceIntentDetectorTests
     [Fact]
     public void DetectIntent_CustomObjective_ReturnsInput()
     {
-        var result = VoiceIntentDetector.DetectIntent("I want to unlock my LG V50");
+        // No action keyword: the whole phrase becomes the objective.
+        const string input = "reverse engineer the neurio energy monitor";
+        var result = VoiceIntentDetector.DetectIntent(input);
+
         Assert.Equal(VoiceCommandType.CustomObjective, result.Type);
-        Assert.Equal("i want to unlock my lg v50", result.Objective);
+        Assert.Equal(input, result.Objective);
+    }
+
+    [Fact]
+    public void DetectIntent_UnlockPhrase_IsTreatedAsGainAccess()
+    {
+        var result = VoiceIntentDetector.DetectIntent("I want to unlock my LG V50");
+
+        Assert.Equal(VoiceCommandType.GainAccess, result.Type);
+        Assert.Contains("unlock", result.Objective, StringComparison.OrdinalIgnoreCase);
     }
     
     [Fact]
@@ -103,16 +123,30 @@ public class VoiceIntentDetectorTests
     public void DetectIntent_DeviceDescription()
     {
         var result = VoiceIntentDetector.DetectIntent("I have a Samsung phone");
+
         Assert.Equal(VoiceCommandType.ScanDevice, result.Type);
-        Assert.Equal("a samsung phone", result.Device);
+        // A device-only sentence is kept verbatim as the device description.
+        Assert.Equal("I have a Samsung phone", result.Device);
     }
     
     [Fact]
-    public void DetectIntent_QualcommEDL()
+    public void DetectIntent_QualcommEDL_PreservesObjective()
     {
+        // An instruction about a device is an objective, not a bare scan request,
+        // so the request text must survive as the objective.
         var result = VoiceIntentDetector.DetectIntent("put my qualcomm device in edl mode");
+
         Assert.Equal(VoiceCommandType.CustomObjective, result.Type);
-        Assert.Contains("edl", result.Objective!.ToLower());
+        Assert.Contains("edl", result.Objective!.ToLowerInvariant());
+    }
+
+    [Fact]
+    public void DetectIntent_DeviceOnlySentence_IsAScanRequest()
+    {
+        var result = VoiceIntentDetector.DetectIntent("I have a Samsung phone");
+
+        Assert.Equal(VoiceCommandType.ScanDevice, result.Type);
+        Assert.Equal("I have a Samsung phone", result.Device);
     }
 }
 

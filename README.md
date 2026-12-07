@@ -1,111 +1,249 @@
 # Open Device Toolkit
 
-**An autonomous device-discovery and reverse-engineering laboratory.**
+**An evidence-first device diagnostics, recovery and hardware-probing workbench.**
 
-Open Device Toolkit (ODT) is intended to be a standalone, extensible system that can investigate unfamiliar electronic devices with minimal operator guidance. Its purpose is not merely to run a checklist of diagnostics. ODT should build an evidence-based understanding of a device, develop hypotheses about how it works, test those hypotheses through available interfaces, learn from the results, and decide what to investigate next.
+Open Device Toolkit (ODT) investigates unfamiliar electronic devices with minimal
+operator guidance. It is not a checklist runner: it records evidence, states what
+is known and unknown, proposes next steps, and keeps every state-changing action
+behind an explicit confirmation gate.
 
-The long-term goal is an adaptable hardware investigator: connect or identify a device, let ODT map what is available, and give it a goal such as *“figure out how this controller communicates”* or *“find out what this board can do.”* ODT should then plan and conduct a sequence of increasingly informed investigations, rather than requiring the operator to know every chip, protocol, command, or test in advance.
+The long-term goal is an adaptable hardware investigator: connect a device, let
+ODT map what is available, and give it a goal such as *"figure out how this
+controller communicates."* ODT should then plan increasingly informed
+investigations instead of requiring the operator to know every chip, protocol and
+command in advance.
 
-## Mission and intended behavior
+## What actually works today (v0.9)
 
-ODT should work as a curious, methodical reverse-engineering engineer:
+ODT is an early but working workbench. Everything below is implemented and
+covered by the automated test suite; anything not listed is **not** implemented,
+and the application says so rather than pretending.
 
-1. **Discover and identify.** Recognize connected hardware, chips, firmware, operating systems, buses, interfaces, exposed services, and observable behavior. Record what is known and what remains unknown.
-2. **Map capabilities and interfaces.** Find available paths for communication and observation, including USB, serial/UART, GPIO, I2C, SPI, SWD, JTAG, CAN, Bluetooth, Wi-Fi, and other device-specific interfaces where supported by the host and attached tools.
-3. **Form hypotheses.** Use collected evidence to infer likely architectures, protocols, pin functions, state machines, undocumented features, and possible weaknesses. Keep hypotheses distinct from confirmed findings.
-4. **Experiment and adapt.** Choose useful next tests, run them, observe the results, and update its understanding. A failed test should inform the next attempt instead of simply ending the workflow.
-5. **Investigate vulnerabilities and undocumented behavior.** On devices the operator owns or is explicitly authorized to assess, probe for unintended access, weak assumptions, exposed functions, protocol flaws, and potential exploit paths. Validate findings and preserve enough evidence to reproduce them. Testing should remain scoped to the authorized target.
-6. **Explain and document.** Produce a durable record of the device, test conditions, commands, measurements, hypotheses, results, confidence, risks, and reproducible procedures. The operator should be able to inspect why ODT reached a conclusion.
-7. **Support practical outcomes.** Where appropriate, help diagnose, repair, recover, configure, control, program, repurpose, or securely modify the device, with explicit safeguards around consequential operations.
+### Android (Windows and Linux)
 
-The intended investigation loop is:
+- ADB device discovery (`adb devices`) with platform-aware tool discovery
+  (workspace `Tools/`, `ANDROID_HOME` / `ANDROID_SDK_ROOT`, common SDK paths, `PATH`)
+- Read-only inspection of manufacturer, model, build, security patch, boot state,
+  verified-boot state, flash-lock state and active slot
+- Deep read-only scan (boot, USB, partition and filesystem probes) with a written report
+- Capability analysis and a conservative next-step plan; persistent writes are
+  always reported as blocked
+- Guarded reboots (system / bootloader / recovery) through `OperationGuard`
+- Fastboot device listing, `getvar`, and guarded reboot
+- Firmware artifact hashing (SHA-256), size and model validation with explicit
+  `Verified` / `Unverified` / mismatch results
+- Device reports and diagnostic reports written to the workspace
 
-**Observe → identify → hypothesize → plan → test → evaluate → learn → repeat.**
+### USB and hardware
 
-Autonomy is a core design goal, not a claim that every capability already exists. ODT should progressively move from guided workflows toward goal-directed investigation while keeping the operator informed and retaining clear control over consequential actions.
+- USB inventory on **Windows** (WMI) and **Linux** (`/sys/bus/usb/devices`), with
+  Android/RP2040 device detection
+- RP2040 serial bridge support for the ODT firmware's real protocol
+  (`HELLO`, `SAFE`, `VOLTAGE`, `SNIFF`, `CAPTURE`), on `COMx` or `/dev/ttyACM*`
+- Guided read-only probe workflow: connection guidance, voltage and logic
+  observations, evidence-based capability inference, and a pinout database for
+  STM32F103, RP2040, ESP32, ATmega328P, Snapdragon 855, nRF52840, SAMD21,
+  STM32F407, ESP8266 and CH32V003
+- Logic capture model with per-sample timestamps (used by the Windows logic
+  analyzer view and the CLI probe)
 
-## Current implementation
+### Research and AI assist
 
-**Current status:** 0.2 Alpha. The present implementation is an early Windows/.NET workbench and hardware-probing foundation, not yet the complete autonomous platform described above. It can discover ADB/Fastboot devices, inspect Android devices, validate firmware artifacts, run guided RP2040 probe workflows, execute end-to-end recovery workflows with UI integration, list fastboot devices, and look up chip pinouts.
+- Offline research/fingerprinting (always available) and optional online sources
+  (GitHub, XDA, Exploit-DB)
+- AI assist router with provider fallback (local Ollama, or bring-your-own-key
+  Mistral / OpenAI / OpenRouter), strict JSON validation, risk-envelope marking,
+  and API keys encrypted at rest (DPAPI on Windows, AES-256-GCM with a user-only
+  key file on Linux/macOS)
+- AI output is **advisory only**. The router never executes anything.
 
-### Implemented capabilities
+### Voice and objective intake (no API key required)
 
-#### Android device operations
-- **ADB/Fastboot discovery** Windows-aware tool detection from workspace and PATH
-- **Device identification** manufacturer, model, build, security patch, boot state, slot, verified boot status
-- **Deep read-only scan** boot, USB, partition, and filesystem diagnostics
-- **Reboot operations** system, bootloader, and recovery reboots through OperationGuard
-- **Fastboot device discovery** list devices in fastboot mode with serial and state
-- **Capability planning** evidence-backed next-step recommendations with risk classification
+- Offline speech-to-text with Whisper.net / whisper.cpp. One 75 MB model
+  (`odt voice --setup`), then it works with no account, no key and no network.
+- `odt ask "..."` turns your own words into a structured objective: goal kind,
+  target hint, constraints, safety class, confidence and the questions still open.
+  This parser is deterministic, so it works on old hardware with no model at all.
+- `odt plan "..."` turns that objective into honest next steps. It refuses to plan
+  around a device it has not identified.
+- `odt ask --packet` writes a paste-ready packet for any AI chat you already use,
+  and `odt ask --import` validates the reply with the same schema checks as a paid
+  provider. Free, no account, nothing sent by ODT.
+- `odt pico info|roles|flash` detects a Pico in BOOTSEL mode, verifies a UF2 and
+  flashes it. Roles the firmware does not implement are reported as unavailable.
 
-#### Firmware handling
-- **Artifact acquisition** file size and SHA-256 checksum computation
-- **Validation** checksum, size, and model match verification before any write operation
-- **Validation status** Verified, HashMismatch, SizeMismatch, ModelMismatch, Missing
+### Photos and a free web AI (no API key)
 
-#### Hardware bridge (RP2040)
-- **Guided probe workflow** connection guidance, observation capture (voltage, logic activity), evidence-based capability inference
-- **Pinout database** known chip pinouts for STM32F103, RP2040, ESP32, ATmega328P, Snapdragon 855, nRF52840, SAMD21, STM32F407, ESP8266, CH32V003
-- **Multi-mode controller** GPIO, UART, SPI, I2C, SWD, JTAG, CMSIS-DAP, logic analyzer, OneWire, CAN
+- `odt photo board-top.jpg board-bottom.jpg --ask "find the debug pads"` opens a
+  separate Chrome/Edge/Brave profile that ODT owns, attaches the photos to a free
+  web chat you are signed into (Google AI Studio, Gemini, ChatGPT, Copilot or
+  Claude), waits for the answer, and saves it with the prompt as evidence.
+- Sign in once with `odt webai login --site gemini`. ODT never sees or stores the
+  password; it reuses the session stored in its own browser profile.
+- No browser, or no account? `odt photo ... --manual` writes a paste-ready packet,
+  and `odt photo --import reply.txt` brings the answer back into the report.
+- It finds the message box, the Send/Attach controls and the reply through two
+  independent routes: per-site CSS selectors first, then Chrome's accessibility
+  tree (the roles and names a screen reader uses). A restyle that renames classes
+  usually keeps working; a changed flow or an anti-automation check can still stop
+  it, and the manual packet is always the fallback.
 
-#### Intended adaptive instrumentation (future capability)
-The Pico is intended to become a reconfigurable physical instrument controlled by ODT, not just a fixed-purpose adapter. Given an investigation objective and a known physical wiring map, ODT should be able to generate or select suitable Pico firmware, configure supported pins and protocol engines, collect measurements or traffic, and feed the results back into its research loop. It should choose the next experiment based on evidence and report required connections, missing equipment, electrical constraints, uncertainty, and risk.
+See [docs/VOICE_AND_FREE_AI.md](docs/VOICE_AND_FREE_AI.md) for model sizes, the
+free-AI options and what each one can and cannot do.
 
-The operator will still need to make the physical connections unless a suitable switching or fixture system is installed. Software cannot infer arbitrary wire-to-test-point connections by magic. Automatic pin discovery requires appropriate sensing, multiplexing, protection, and fixture hardware. The Pico's voltage limits, pin capabilities, timing, and peripheral resources must be checked before driving a target. This is a design goal, not a claim that autonomous firmware generation or unrestricted probing is already implemented.
+### Interfaces
 
-#### Safety infrastructure
-- **OperationGuard** centralized safety gate for all state-changing operations
-- **OperationRisk classification** ReadOnly, StateChange, PersistentWrite
-- **Confirmation model** read-only ops need an identified target; state-changing ops need explicit confirmation
-- **End-to-end recovery workflow** identify, detect, validate, backup, guarded operation, verify — with UI integration showing all 6 phases
+| Platform | Interface | Notes |
+| --- | --- | --- |
+| Windows 10/11 | `OpenDeviceToolkit.App.exe` | WinForms dashboard, workbench, AI assist, logic analyzer, optional speech |
+| Debian / Ubuntu Linux | `odt` | Full command-line workbench (the desktop GUI is Windows-only) |
+| Windows | `odt.exe` | Same CLI, useful for scripting and headless use |
 
-## First target device
+Voice input is part of the `odt` CLI on both platforms; typing always works and is
+the default. The Windows GUI additionally offers its original keyword-based
+speech commands.
 
-The initial development/test target is an LG V50 ThinQ LM-V450VM running Android 12. The project documentation records known device observations in HANDOFF.md without depending on private conversation history.
+## Install
 
-## Design principles
+### One-click installer (recommended, both platforms)
 
-- **Evidence over guesses.** Every conclusion should be traceable to a command, API, measurement, observation, or documented probe.
-- **Unknown means unknown.** Label uncertainty and confidence; never quietly turn an assumption into a fact.
-- **Investigate, don't just checklist.** Prefer adaptive, hypothesis-driven experiments that use previous results to choose the next useful test.
-- **Read-only first, not read-only forever.** Begin with low-impact observation. Escalate to state-changing or persistent operations only when justified and authorized.
-- **Operator control.** Identify the target, explain the proposed action and its risks, and require explicit approval for consequential or potentially destructive operations.
-- **Reproducibility.** Preserve test inputs, tool versions, device state, outputs, and procedures so findings can be checked independently.
-- **Portable knowledge.** Device support belongs in providers/plugins rather than being hard-coded into the UI.
-- **Standalone direction.** The long-term architecture should support a self-contained field tool, including phone-based operation where practical, rather than depending permanently on a desktop workstation or cloud service.
+1. Download `OpenDeviceToolkit-<version>-linux-x64-Setup.zip` or
+   `OpenDeviceToolkit-<version>-windows-x64-Setup.zip` (from `artifacts/dist`, a
+   release, or GitHub Actions → `OpenDeviceToolkit-installers`).
+2. Unzip it and run the single program inside:
+   - Windows: double-click `OpenDeviceToolkitSetup.exe`
+   - Linux: `bash install.sh` in a terminal opened in that folder (it is a
+     console program, so double-clicking it opens no window at all). If you
+     prefer the program directly: `chmod +x OpenDeviceToolkitSetup &&
+     ./OpenDeviceToolkitSetup`
+3. The wizard installs for the current user, adds `odt` to your PATH, creates
+   shortcuts, and downloads the 75 MB speech model. It runs the installed
+   `odt --version` before saying it succeeded.
+4. Start **Open Device Toolkit** from your applications menu (Linux) or the
+   Start Menu (Windows): one window with Photo analysis, Voice & intake,
+   Devices, Reports and Settings. The `odt` command remains for scripting.
+
+No administrator rights, API key or paid account is needed. Useful options:
+`--silent`, `--dir DIR`, `--no-model`, `--no-path`, `--no-shortcuts`,
+`--uninstall`. Everything it changes is recorded and can be removed again.
+
+The sections below are the manual/source-build routes.
+
+### Debian / Ubuntu
+
+```bash
+# 1. Prerequisites (Android tools are optional but needed for phone work)
+sudo apt update && sudo apt install -y curl unzip adb fastboot
+
+# 2. Get a build (or build it yourself, see below)
+./scripts/install-linux.sh --publish-dir ./artifacts/linux-x64
+
+# 3. Run
+odt env
+odt usb
+odt scan
+```
+
+`scripts/install-linux.sh` installs into `~/.local`, links `~/.local/bin/odt`,
+and can install udev rules for Android/RP2040 access (`--udev`, needs sudo).
+See [docs/INSTALL.md](docs/INSTALL.md) for details, including USB permission
+troubleshooting.
+
+### Windows 11
+
+```powershell
+# Portable: run the published executable
+.\OpenDeviceToolkit.App.exe
+
+# Or install with Start Menu / Desktop shortcuts
+powershell -ExecutionPolicy Bypass -File .\installer-output\install-odt.ps1
+```
+
+The self-contained publish needs no .NET runtime on the target machine. See
+[docs/INSTALL.md](docs/INSTALL.md).
+
+## Build from source
+
+Requires the .NET 8 SDK.
+
+```bash
+dotnet build OpenDeviceToolkit.sln --configuration Release
+dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj --configuration Release
+```
+
+Building the Windows GUI on Linux/macOS requires `-p:EnableWindowsTargeting=true`;
+`scripts/build-release.sh` does that and produces both release artifacts:
+
+```bash
+./scripts/build-release.sh          # artifacts/linux-x64/odt + artifacts/win-x64/OpenDeviceToolkit.App.exe
+```
 
 ## Repository layout
 
+```text
 src/
-  OpenDeviceToolkit.App/       Windows UI (WinForms)
-  OpenDeviceToolkit.Core/      Shared services, research, firmware handling
-  OpenDeviceToolkit.Android/   Android/ADB/Fastboot provider, operation guard, recovery workflow
-  OpenDeviceToolkit.Hardware/  RP2040 hardware bridge, probe workflow, pinout database
-
-tests/                         Automated tests (xUnit)
-docs/                          Developer documentation
-.github/workflows/             CI (Windows)
-
-ROADMAP.md                    Feature roadmap
-ARCHITECTURE.md               Architecture and design rules
-HANDOFF.md                    Continuity guide for future developers/AI
-CHANGELOG.md                  Project history
-
-## Build
-
-The application targets .NET 8 / Windows Forms. On Windows with the .NET 8 SDK installed:
-
-```sh
-dotnet build src/OpenDeviceToolkit.App/OpenDeviceToolkit.App.csproj --configuration Release
-dotnet test
+  OpenDeviceToolkit.App/       Windows UI (WinForms) + speech
+  OpenDeviceToolkit.Cli/       Cross-platform `odt` command-line workbench
+  OpenDeviceToolkit.Core/      Config, workspace, tools, USB, firmware, research, AI, camera-free photo bridge
+  OpenDeviceToolkit.Android/   ADB/Fastboot providers, operation guard, recovery workflow
+  OpenDeviceToolkit.Hardware/  RP2040 bridge, probe workflow, pinout database
+  OpenDeviceToolkit.Voice/     Offline speech-to-text (Whisper.net / whisper.cpp)
+  OpenDeviceToolkit.Setup/     One-click installer for Linux and Windows
+tests/                         xUnit suite (runs on Linux and Windows)
+docs/                          Install guide and design notes
+firmware/rp2040-bridge/        RP2040 bridge firmware (Pico SDK / CMake)
 ```
 
-CI runs on Windows via GitHub Actions. Core, Android, and Hardware projects treat warnings as errors. The test suite covers ADB parsing, tool discovery, firmware validation, operation guard, probe workflow, recovery workflow, and pinout database.
+Documentation: [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md),
+[HANDOFF.md](HANDOFF.md), [CHANGELOG.md](CHANGELOG.md),
+[docs/INSTALL.md](docs/INSTALL.md).
+
+## Configuration and workspace
+
+- Config file: `%APPDATA%\OpenDeviceToolkit\appsettings.json` (Windows) or
+  `$XDG_CONFIG_HOME/opendevicektoolkit/appsettings.json`
+  (`~/.config/opendevicektoolkit/appsettings.json`) on Linux. A file shipped next
+  to the executable is read as a default but never overwritten.
+- Workspace: `D:\OpenDeviceToolkit` when that drive exists on Windows, otherwise
+  `Documents\OpenDeviceToolkit`; `~/OpenDeviceToolkit` on Linux. Override with
+  `odt config --set-workspace <path>`.
+
+## Known limits (stated, not hidden)
+
+- **The GUI is Windows-only.** Linux support is the `odt` CLI; there is no
+  cross-platform desktop UI yet.
+- **Web-chat automation is best-effort.** `odt photo` drives a free web UI you are
+  signed into. It falls back from CSS selectors to the accessibility tree, so a
+  restyle usually survives, but a changed flow or anti-automation check can still
+  break it; the manual packet path is the fallback. It is not an API and it does
+  not bypass logins or paywalls.
+- **No language model is required or bundled.** On a 3–4 GB machine, `tiny.en`
+  handles speech and the free web chat handles the heavy reasoning. A local Ollama
+  model is optional; sub-1B models are the only sensible choice at that RAM size.
+- **The RP2040 firmware implements only** high-impedance GPIO observation, one
+  channel of ADC voltage measurement (GPIO26), pin sniffing and PIO logic
+  capture. UART/SPI/I2C/SWD/JTAG/CMSIS-DAP/CAN engines are roadmap items; the
+  bridge reports them as unavailable rather than faking success.
+- **USB-HID transport is not implemented**; the bridge is reached over its USB
+  CDC serial port.
+- **PCB-level work needs physical connections.** Software cannot discover
+  arbitrary wire-to-test-point mappings without fixture hardware.
+- **Backups are not automatic.** The recovery workflow states when no backup
+  provider is bound instead of claiming a backup exists.
+- **The AI assist panel approves and audit-logs recommendations but does not yet
+  execute them** on the bridge.
 
 ## Safety boundary
 
-ODT is intended for legitimate device repair, diagnostics, development, and security research. Vulnerability testing and exploit validation must be limited to devices and systems the operator owns or is explicitly authorized to assess. Write/flash functionality is implemented as explicit capabilities with target identification, prerequisite checks, warnings, confirmation, and verification. ODT should preserve evidence and explain its actions rather than silently making consequential changes.
+ODT is read-only by default. Every state-changing operation passes through
+`OperationGuard`, requires an identified target and explicit confirmation, and is
+logged. Persistent writes additionally require a verified artifact. E-Waste Mode
+is an explicit, double-confirmed authorization for irreversible experiments on
+hardware you own and accept losing.
+
+Use ODT only on devices and systems you own or are explicitly authorized to
+assess.
 
 ## License
 
-License selection is intentionally deferred until the project owner chooses one.
+License selection is deferred until the project owner chooses one.

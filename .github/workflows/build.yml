@@ -3,33 +3,177 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build:
+  linux:
+    name: Linux - libraries, odt CLI, tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj
+
+      - name: Build cross-platform libraries
+        run: |
+          dotnet build src/OpenDeviceToolkit.Core/OpenDeviceToolkit.Core.csproj --configuration Release --no-restore
+          dotnet build src/OpenDeviceToolkit.Android/OpenDeviceToolkit.Android.csproj --configuration Release --no-restore
+          dotnet build src/OpenDeviceToolkit.Hardware/OpenDeviceToolkit.Hardware.csproj --configuration Release --no-restore
+
+      - name: Build odt CLI
+        run: dotnet build src/OpenDeviceToolkit.Cli/OpenDeviceToolkit.Cli.csproj --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=normal"
+
+      - name: Publish odt (linux-x64, self-contained)
+        run: >
+          dotnet publish src/OpenDeviceToolkit.Cli/OpenDeviceToolkit.Cli.csproj
+          --configuration Release
+          --runtime linux-x64
+          --self-contained true
+          -p:PublishSingleFile=false
+          -p:PublishTrimmed=false
+          --output artifacts/linux-x64
+
+      - name: Verify published CLI
+        run: |
+          set -euo pipefail
+          test -f artifacts/linux-x64/odt
+          chmod +x artifacts/linux-x64/odt
+          ./artifacts/linux-x64/odt --version
+          ./artifacts/linux-x64/odt --help > /dev/null
+          # Voice needs its native library next to the app; a single-file bundle
+          # cannot load it, and the failure only appears at run time.
+          test -f artifacts/linux-x64/runtimes/linux-x64/libwhisper.so
+          ls -lh artifacts/linux-x64
+          du -sh artifacts/linux-x64
+
+      - name: Upload Linux CLI
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenDeviceToolkit-linux-x64
+          path: artifacts/linux-x64/
+          retention-days: 30
+
+  installers:
+    name: One-click installers (Linux + Windows)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish payloads
+        run: |
+          set -euo pipefail
+          dotnet publish src/OpenDeviceToolkit.Cli/OpenDeviceToolkit.Cli.csproj \
+            --configuration Release --runtime linux-x64 --self-contained true \
+            -p:PublishSingleFile=false -p:PublishTrimmed=false --output artifacts/linux-x64
+          dotnet publish src/OpenDeviceToolkit.Cli/OpenDeviceToolkit.Cli.csproj \
+            --configuration Release --runtime win-x64 --self-contained true \
+            -p:PublishSingleFile=false -p:PublishTrimmed=false --output artifacts/win-cli-x64
+          dotnet publish src/OpenDeviceToolkit.App/OpenDeviceToolkit.App.csproj \
+            --configuration Release --runtime win-x64 --self-contained true \
+            -p:EnableWindowsTargeting=true -p:PublishSingleFile=true -p:PublishTrimmed=false \
+            --output artifacts/win-x64
+          dotnet publish src/OpenDeviceToolkit.Desktop/OpenDeviceToolkit.Desktop.csproj \
+            --configuration Release --runtime linux-x64 --self-contained true \
+            -p:PublishSingleFile=false -p:PublishTrimmed=false --output artifacts/desktop-linux-x64
+          chmod +x artifacts/desktop-linux-x64/OpenDeviceToolkit.Desktop
+          dotnet publish src/OpenDeviceToolkit.Desktop/OpenDeviceToolkit.Desktop.csproj \
+            --configuration Release --runtime win-x64 --self-contained true \
+            -p:EnableWindowsTargeting=true -p:PublishSingleFile=false -p:PublishTrimmed=false \
+            --output artifacts/desktop-win-x64
+
+      - name: Build the setup programs
+        run: |
+          set -euo pipefail
+          ./scripts/build-installer.sh --platform linux-x64 --cli artifacts/linux-x64 \
+            --desktop artifacts/desktop-linux-x64
+          ./scripts/build-installer.sh --platform win-x64 \
+            --app artifacts/win-x64 --cli artifacts/win-cli-x64 \
+            --desktop artifacts/desktop-win-x64
+          ls -lh artifacts/dist
+
+      - name: Smoke-test the Linux installer
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/odt-dist
+          unzip -q artifacts/dist/OpenDeviceToolkit-*-linux-x64-Setup.zip -d /tmp/odt-dist
+          /tmp/odt-dist/OpenDeviceToolkitSetup --version
+          /tmp/odt-dist/OpenDeviceToolkitSetup --silent \
+            --dir /tmp/odt-install --no-model --no-path --no-shortcuts
+          /tmp/odt-install/cli/odt --version
+          test -x /tmp/odt-install/desktop/OpenDeviceToolkit.Desktop
+          /tmp/odt-install/OpenDeviceToolkitSetup --uninstall --silent --yes --dir /tmp/odt-install
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenDeviceToolkit-installers
+          path: artifacts/dist/*.zip
+          retention-days: 30
+
+  windows:
+    name: Windows - GUI, libraries, tests
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        
-      - name: Setup .NET
+
+      - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
-          
-      - name: Restore dependencies
+
+      - name: Restore
         run: dotnet restore
-        
-      - name: Build Core
-        run: dotnet build src/OpenDeviceToolkit.Core/OpenDeviceToolkit.Core.csproj --configuration Release --no-restore
-        
-      - name: Build Android
-        run: dotnet build src/OpenDeviceToolkit.Android/OpenDeviceToolkit.Android.csproj --configuration Release --no-restore
-        
-      - name: Build Hardware
-        run: dotnet build src/OpenDeviceToolkit.Hardware/OpenDeviceToolkit.Hardware.csproj --configuration Release --no-restore
-        
-      - name: Build App
-        run: dotnet build src/OpenDeviceToolkit.App/OpenDeviceToolkit.App.csproj --configuration Release --no-restore
-        
+
+      - name: Build solution
+        run: dotnet build --configuration Release --no-restore
+
       - name: Run tests
-        run: dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj --configuration Release --no-restore --verbosity normal
+        run: dotnet test tests/OpenDeviceToolkit.Tests/OpenDeviceToolkit.Tests.csproj --configuration Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish GUI (win-x64, self-contained)
+        run: >
+          dotnet publish src/OpenDeviceToolkit.App/OpenDeviceToolkit.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:PublishTrimmed=false
+          --output artifacts/win-x64
+
+      - name: Verify published GUI
+        shell: pwsh
+        run: |
+          if (-not (Test-Path ./artifacts/win-x64/OpenDeviceToolkit.App.exe)) {
+            Write-Error 'Publish failed: OpenDeviceToolkit.App.exe was not produced.'
+            exit 1
+          }
+          $size = [math]::Round((Get-Item ./artifacts/win-x64/OpenDeviceToolkit.App.exe).Length / 1MB, 1)
+          Write-Host "OpenDeviceToolkit.App.exe: $size MB"
+
+      - name: Upload Windows GUI
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenDeviceToolkit-win-x64
+          path: artifacts/win-x64/
+          retention-days: 30

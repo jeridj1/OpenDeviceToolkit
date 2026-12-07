@@ -73,26 +73,9 @@ public sealed class Workspace
         }
 
         // Use default if still not set
-        _root = string.IsNullOrWhiteSpace(root) 
-            ? GetDefaultWorkspacePath() 
+        _root = string.IsNullOrWhiteSpace(root)
+            ? PlatformPaths.DefaultWorkspacePath
             : Path.GetFullPath(root.Trim());
-    }
-
-    /// <summary>
-    /// Gets the default workspace path.
-    /// </summary>
-    private static string GetDefaultWorkspacePath()
-    {
-        // Try D:\OpenDeviceToolkit first (as per original design)
-        var defaultPath = Path.Combine("D:", "OpenDeviceToolkit");
-        if (Directory.Exists(defaultPath))
-        {
-            return defaultPath;
-        }
-
-        // Fall back to user's documents directory
-        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        return Path.Combine(documentsPath, "OpenDeviceToolkit");
     }
 
     /// <summary>
@@ -100,7 +83,7 @@ public sealed class Workspace
     /// </summary>
     public void EnsureDirectories()
     {
-        var directories = new[] 
+        var directories = new[]
         {
             Root,
             Reports,

@@ -1,164 +1,66 @@
-# Open Device Toolkit - Installer Output
+# Open Device Toolkit - Packaging and Installers
 
-This directory contains the output from installer creation scripts.
+This folder holds the legacy Windows PowerShell installer and packaging notes.
 
-## What's Here
+**The primary installer is now the one-click setup program** built by
+`scripts/build-installer.sh` into `artifacts/dist/`. It runs on Linux and Windows,
+embeds the application payload, adds `odt` to PATH, creates shortcuts, registers an
+uninstaller and downloads the speech model. Users only download one ZIP and run one
+file inside it. See [`docs/INSTALL.md`](../docs/INSTALL.md).
 
-### Created by the build scripts:
-- `OpenDeviceToolkit-0.6-Windows-Package/` - Complete installation package (when built)
-- `INSTALLER_GUIDE.md` - Complete guide for building and installing
+## Real files in this repository
 
-### Source files copied here:
-- `firmware/` - RP2040 bridge firmware source
-- `scripts/` - Build scripts
+| File | Purpose |
+| --- | --- |
+| `scripts/build-release.sh` | Builds the products (`artifacts/linux-x64/odt`, `artifacts/win-x64/OpenDeviceToolkit.App.exe`, `artifacts/win-cli-x64/odt.exe`) and both one-click installers. |
+| `scripts/build-installer.sh` | Assembles a payload, embeds it in `OpenDeviceToolkit.Setup`, and writes `artifacts/dist/OpenDeviceToolkit-<version>-<platform>-Setup.zip`. |
+| `scripts/install-linux.sh` | Manual/source install of the published CLI into `~/.local` (or `--prefix`), links `odt`, adds a launcher, optional udev rules. |
+| `installer-output/install-odt.ps1` | Legacy Windows installer: downloads a release ZIP, extracts, verifies, creates shortcuts and an uninstaller. |
+| `docs/INSTALL.md` | User-facing install guide for Debian/Ubuntu and Windows 11. |
 
----
-
-## Quick Start
-
-### To create a complete Windows 11 installer:
-
-```powershell
-# From the repository root:
-cd /workspace/github__jeridj1__OpenDeviceToolkit
-
-# Option 1: Build just the Windows app
-.\scripts\build-windows-installer.ps1
-
-# Option 2: Create complete package (recommended)
-.\scripts\create-installer-package.ps1
-```
-
-### To build the RP2040 firmware:
+## Windows
 
 ```powershell
-# From the firmware directory:
-cd firmware\rp2040-bridge
+# From the repository root, with the .NET 8 SDK installed:
+dotnet publish src\OpenDeviceToolkit.App\OpenDeviceToolkit.App.csproj `
+    -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts\win-x64
 
-# Build the firmware
-.\build-firmware.ps1
-
-# This creates: odt_rp2040_bridge.uf2
+# Or install a published release:
+powershell -ExecutionPolicy Bypass -File .\installer-output\install-odt.ps1
 ```
 
-### To flash the RP2040:
+The published Windows build is self-contained; no separate .NET runtime is needed.
+The installer refuses to claim success if no release asset exists - it points at
+GitHub Actions artifacts or a local build instead.
 
-1. Hold BOOTSEL button on your Raspberry Pi Pico
-2. Plug into USB
-3. Release BOOTSEL button
-4. Drag and drop `odt_rp2040_bridge.uf2` onto the RPI-RP2 drive that appears
+## Linux
 
----
-
-## For Your Tesla Neurio W2-tesla Project
-
-### What you need to do:
-
-1. **Build the Windows application** (using one of the scripts above)
-2. **Build and flash the RP2040 firmware**
-3. **Install the Windows application**
-4. **Connect your RP2040 to the Neurio's jumper pads**
-5. **Run ODT and start the RP2040 Bridge workflow**
-
-### The workflow will help you:
-- Measure voltage on each unmarked pad
-- Identify power, ground, and data lines
-- Test for UART, SPI, I2C, JTAG, SWD interfaces
-- Observe signals with the logic analyzer
-- Discover undocumented capabilities
-- Potentially unlock wireless standalone mode
-
----
-
-## Important Notes
-
-### RP2040 GPIO is NOT 5V tolerant!
-- Always check voltage levels before connecting
-- Use level shifters if the target device uses 5V
-- RP2040 can be damaged by 5V on GPIO pins
-
-### E-Waste Mode
-- Required for experimental operations
-- May cause permanent device damage
-- Only enable on devices you accept may be destroyed
-- Requires explicit, repeated confirmation
-
-### Safety First
-- Start with read-only operations
-- Document all connections
-- Use appropriate protection (resistors, etc.)
-- Verify before connecting
-
----
-
-## Documentation
-
-- **Complete Guide**: `INSTALLER_GUIDE.md` - Step-by-step instructions
-- **User Guide**: In `OpenDeviceToolkit-0.6-Windows-Package/Documentation/USER_GUIDE.txt`
-- **Quick Start**: In `OpenDeviceToolkit-0.6-Windows-Package/Documentation/QUICK_START.txt`
-- **Flashing Guide**: In `OpenDeviceToolkit-0.6-Windows-Package/RP2040-Firmware/FLASHING_GUIDE.txt`
-
----
-
-## Support
-
-- **GitHub**: https://github.com/jeridj1/OpenDeviceToolkit
-- **Issues**: https://github.com/jeridj1/OpenDeviceToolkit/issues
-
----
-
-## File Structure (After Building)
-
-```
-installer-output/
-├── INSTALLER_GUIDE.md              # This guide
-├── README.md                       # This file
-│
-├── OpenDeviceToolkit-0.6-Windows-Package/  # Created by create-installer-package.ps1
-│   ├── OpenDeviceToolkit-App/
-│   │   ├── OpenDeviceToolkit.App.exe    # Windows application
-│   │   ├── install.bat                    # Installer
-│   │   ├── uninstall.bat                  # Uninstaller
-│   │   └── README.txt                     # App docs
-│   │
-│   ├── RP2040-Firmware/
-│   │   ├── odt_rp2040_bridge.uf2          # Pre-built firmware (after building)
-│   │   ├── main.c                         # Source
-│   │   ├── build-firmware.ps1             # Build script
-│   │   └── FLASHING_GUIDE.txt             # Flashing instructions
-│   │
-│   └── Documentation/
-│       ├── USER_GUIDE.txt                 # Complete guide
-│       ├── QUICK_START.txt                # Quick start
-│       └── LICENSE.txt                    # License
-│
-└── scripts/
-    ├── build-windows-installer.ps1       # Windows app builder
-    └── create-installer-package.ps1       # Complete package creator
+```bash
+./scripts/build-release.sh --skip-windows
+./scripts/install-linux.sh
+sudo ./scripts/install-linux.sh --udev   # USB access for Android / RP2040
 ```
 
----
+The desktop GUI is Windows-only; Linux uses the `odt` CLI built from the same
+Core/Android/Hardware libraries.
 
-## Version Information
+## RP2040 bridge firmware
 
-- **ODT Version**: 0.6 Alpha
-- **Firmware Version**: 0.3.0
-- **Target**: Windows 10/11 (64-bit)
-- **Requirements**: .NET 8 SDK (for building), .NET 8 Runtime (included in published app)
+Firmware sources live in `firmware/rp2040-bridge/`. They are **not** prebuilt in
+this repository. Build them with the Raspberry Pi Pico SDK:
 
----
+```bash
+git clone https://github.com/raspberrypi/pico-sdk
+export PICO_SDK_PATH="$PWD/pico-sdk"
+cmake -S firmware/rp2040-bridge -B firmware/rp2040-bridge/build
+cmake --build firmware/rp2040-bridge/build
+```
 
-## Next Steps
+Then hold BOOTSEL, plug the Pico in, and copy the generated `.uf2` onto the
+`RPI-RP2` drive.
 
-1. **Choose your path**:
-   - [ ] Build Windows app only
-   - [ ] Build complete package
-   - [ ] Just build firmware
+## Notes
 
-2. **Run the appropriate script** from the repository root
-
-3. **Follow the INSTALLER_GUIDE.md** for detailed instructions
-
----
-
-**Good luck with your Tesla Neurio W2-tesla repurposing project!**
+- The GUI is unsigned, so Windows SmartScreen may warn. Verify the download source.
+- RP2040 GPIO is **not** 5V tolerant. Check target voltages before connecting anything.
+- E-Waste Mode permits irreversible operations and requires repeated confirmation.

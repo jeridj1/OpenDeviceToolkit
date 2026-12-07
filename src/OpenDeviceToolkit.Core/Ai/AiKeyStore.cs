@@ -4,10 +4,11 @@ using System.Text.Json;
 namespace OpenDeviceToolkit.Core.Ai;
 
 /// <summary>
-/// Stores AI provider API keys at rest, DPAPI-encrypted (CurrentUser scope).
-/// Keys live in a per-user file, never in appsettings.json and never in the
-/// repository. A corrupt or unreadable file is treated as an empty store
-/// rather than an error, so a bad file cannot stop the application.
+/// Stores AI provider API keys at rest, encrypted with the platform protector
+/// (Windows DPAPI CurrentUser; AES-256-GCM with a user-only key file on
+/// Linux/macOS). Keys live in a per-user file, never in appsettings.json and
+/// never in the repository. A corrupt or unreadable file is treated as an empty
+/// store rather than an error, so a bad file cannot stop the application.
 /// </summary>
 public sealed class AiKeyStore
 {
@@ -15,11 +16,14 @@ public sealed class AiKeyStore
 
     public AiKeyStore(string? path = null)
     {
-        _path = path ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "OpenDeviceToolkit",
-            "ai-keys.bin");
+        _path = path ?? Path.Combine(PlatformPaths.ConfigDirectory, "ai-keys.bin");
     }
+
+    /// <summary>Absolute path of the encrypted key file, for status output.</summary>
+    public string StorePath => _path;
+
+    /// <summary>How keys are protected on this platform.</summary>
+    public static string ProtectionDescription => SecretProtector.Describe();
 
     public string? GetKey(AiProviderKind kind)
     {
@@ -46,6 +50,9 @@ public sealed class AiKeyStore
             Persist(keys);
     }
 
+    /// <summary>Names of providers that currently have a stored key.</summary>
+    public IReadOnlyList<string> GetStoredProviders() => Load().Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+
     private static string KeyName(AiProviderKind kind) => kind.ToString();
 
     private Dictionary<string, string> Load()
@@ -55,14 +62,14 @@ public sealed class AiKeyStore
             if (!File.Exists(_path))
                 return new Dictionary<string, string>();
 
-            var decrypted = Dpapi.Unprotect(File.ReadAllBytes(_path));
+            var decrypted = SecretProtector.Unprotect(File.ReadAllBytes(_path));
             var json = Encoding.UTF8.GetString(decrypted);
             return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new Dictionary<string, string>();
         }
         catch
         {
-            // Corrupt or unreadable file (or non-Windows platform):
-            // start empty rather than failing the application.
+            // Corrupt file, or a key file written on another platform/account.
+            // Start empty; the operator can save the key again.
             return new Dictionary<string, string>();
         }
     }
@@ -74,6 +81,8 @@ public sealed class AiKeyStore
             Directory.CreateDirectory(directory);
 
         var json = JsonSerializer.Serialize(keys);
-        File.WriteAllBytes(_path, Dpapi.Protect(Encoding.UTF8.GetBytes(json)));
+        var protectedBytes = SecretProtector.Protect(Encoding.UTF8.GetBytes(json));
+        File.WriteAllBytes(_path, protectedBytes);
+        PlatformPaths.RestrictToOwner(_path);
     }
 }
