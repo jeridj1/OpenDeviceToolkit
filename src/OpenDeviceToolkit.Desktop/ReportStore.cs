@@ -22,6 +22,27 @@ internal static class ReportStore
         }
     }
 
+    /// <summary>Where saved investigation sessions live, so they can be reloaded and resumed.</summary>
+    public static string InvestigationsDirectory
+    {
+        get
+        {
+            var workspace = Current;
+            workspace.EnsureDirectories();
+            var directory = Path.Combine(workspace.WorkspaceData, "Investigations");
+            Directory.CreateDirectory(directory);
+            return directory;
+        }
+    }
+
+    /// <summary>Writes an investigation report into the same folder the Reports screen lists.</summary>
+    public static string SaveInvestigation(string markdown)
+    {
+        var path = Path.Combine(ReportsDirectory, $"investigation-{DateTime.Now:yyyyMMdd-HHmmss}.md");
+        File.WriteAllText(path, markdown);
+        return path;
+    }
+
     public static string SavePhotoReport(string site, string prompt, IReadOnlyList<string> images, string reply, string? pageUrl, TimeSpan elapsed)
     {
         var directory = ReportsDirectory;

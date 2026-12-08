@@ -2,7 +2,7 @@
 
 **Project Goal**: A Windows and Linux workbench for identifying, inspecting, documenting, diagnosing, backing up, programming, recovering, reverse-engineering, and repurposing electronic devices.
 
-**Current Focus**: 0.9 shipped - one-click installers for Windows 11 and Debian/Ubuntu Linux, offline voice intake, and photo analysis through a free web AI with no API key
+**Current Focus**: 0.10 - the investigative loop. 0.9 shipped one-click installers, offline voice intake and photo analysis through a free web AI; the loop now has an evidence ledger, experiments as data, a real executor and an Investigate screen in the desktop app.
 
 ---
 
@@ -32,6 +32,21 @@ The repository is the authoritative project memory. Important requirements and d
 - [x] Pico BOOTSEL detection and verified UF2 flashing
 - [ ] Per-chipset Pico firmware catalog (UART/SPI/I2C/SWD roles are still firmware work)
 - [ ] Protocol workspace for the undocumented joystick-internal interface
+
+### 0.10 - Investigation loop [IN PROGRESS]
+
+Read-only, evidence-based, and visible in the desktop app. See `docs/ARCHITECTURAL_ASSESSMENT.md` for the status of the wider vision.
+- [x] Evidence ledger: append-only observations with provenance and standing (observed / reported / inferred)
+- [x] Experiments as serialisable data: kind, risk, wiring map, preflight checks, expected observation, state
+- [x] Real executor in place of the placeholder stepper; a step that cannot run is blocked with a reason, never reported as done
+- [x] Investigate screen in the Avalonia desktop app (start, run one, run all safe, save report, reload)
+- [x] Investigation session records and reports saved to the workspace
+- [ ] Hypothesis state machine over the evidence (supported / contradicted / inconclusive)
+- [ ] Next-experiment selection by discriminating value
+- [ ] Signal analysis library: edge timing, baud estimation, framing validity, protocol candidates
+- [ ] Firmware 0.4: simultaneous multi-pin capture, pull-ups, deeper captures
+- [ ] Browser AI as an `IAiProvider`, with continuation briefs for a new conversation
+- [ ] Fixture / switching hardware for automated pin exploration
 
 ### 0.1 Alpha - Device Reconnaissance [COMPLETE]
 - [x] Repository and architecture baseline
@@ -127,8 +142,8 @@ The repository is the authoritative project memory. Important requirements and d
 - [x] Exploit-DB research source integration
 - [x] Offline hypothesis testing (via OfflineResearcher)
 - [x] RP2040 actual hardware communication (serial/USB implementation)
-- [x] Logic analyzer visualization (LogicAnalyzerForm with waveform display)
-- [x] Protocol decoding (ProtocolDetector, UartAnalyzer, ProtocolDecoder)
+- [x] Raw waveform display (`LogicAnalyzerForm` in the legacy `OpenDeviceToolkit.App` project; the shipped Avalonia desktop app has no waveform view yet)
+- [ ] Protocol decoding (baud estimation, UART/SPI/I2C framing analysis) - **not implemented**. Earlier wording here named `ProtocolDetector`, `UartAnalyzer` and `ProtocolDecoder`, which do not exist in the repository.
 - [x] Complete device-specific knowledge cards (PinoutDatabase with 10+ chip pinouts)
 
 ### Future - Adaptive Instrumentation and Goal-Directed Investigation
@@ -210,8 +225,8 @@ The operator should be able to state an outcome rather than prescribe every low-
 - **Rp2040Mode**: GPIO, UART, SPI, I2C, SWD, JTAG, CMSIS-DAP, LogicAnalyzer, 1-Wire, CAN
 - **Rp2040ControllerBase**: Base implementation
 - **MockRp2040Controller**: For testing without hardware
-- **SerialRp2040Controller**: Serial port (stub - TODOs for actual implementation)
-- **UsbRp2040Controller**: USB (stub - TODOs for actual implementation)
+- **SerialRp2040Controller**: Implements the real bridge protocol (`HELLO`/`SAFE`/`VOLTAGE`/`SNIFF`/`CAPTURE`), reports its own firmware limits instead of inventing capability, and auto-detects the port
+- **UsbRp2040Controller**: USB (stub - the firmware talks over USB CDC serial, which `SerialRp2040Controller` already covers)
 - **Rp2040ControllerFactory**: Automatic controller selection
 - **PinoutDatabase**: 10+ known chips (STM32F103, RP2040, nRF52840, SAMD21, STM32F407, ESP8266, CH32V003, ESP32, ATmega328P, Snapdragon 855)
 - **ChipPinout, PinInfo, PinType**: Chip and pin models
@@ -290,6 +305,7 @@ The detailed design and intended behavior are documented in:
 - `docs/EXPERIMENTAL_RESEARCH_ENGINE.md` - Research engine design (to be created)
 - `docs/AI_CONTINUATION.md` - AI/developer continuation protocol (to be created)
 - `docs/IMPLEMENTATION_PROGRESS.md` - Detailed implementation status
+- `docs/ARCHITECTURAL_ASSESSMENT.md` - What is working, partial, scaffolding or absent against the autonomous-investigation vision
 
 ---
 

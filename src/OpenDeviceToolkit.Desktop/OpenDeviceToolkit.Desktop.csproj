@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="../OpenDeviceToolkit.Core/OpenDeviceToolkit.Core.csproj" />
     <ProjectReference Include="../OpenDeviceToolkit.Android/OpenDeviceToolkit.Android.csproj" />
+    <ProjectReference Include="../OpenDeviceToolkit.Hardware/OpenDeviceToolkit.Hardware.csproj" />
     <ProjectReference Include="../OpenDeviceToolkit.Voice/OpenDeviceToolkit.Voice.csproj" />
   </ItemGroup>
 

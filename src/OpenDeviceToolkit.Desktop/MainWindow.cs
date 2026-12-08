@@ -15,6 +15,7 @@ public sealed class MainWindow : Window
 {
     private static readonly string[] SectionTitles =
     {
+        "Investigate",
         "Photo analysis",
         "Voice & intake",
         "Devices",
@@ -141,10 +142,11 @@ public sealed class MainWindow : Window
 
         _screens[index] ??= index switch
         {
-            0 => new PhotoView(this),
-            1 => new VoiceView(this),
-            2 => new DevicesView(this),
-            3 => new ReportsView(this),
+            0 => new InvestigateView(this),
+            1 => new PhotoView(this),
+            2 => new VoiceView(this),
+            3 => new DevicesView(this),
+            4 => new ReportsView(this),
             _ => new SettingsView(this)
         };
 
