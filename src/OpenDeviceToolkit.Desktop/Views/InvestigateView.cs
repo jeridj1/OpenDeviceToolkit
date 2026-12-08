@@ -102,23 +102,10 @@ internal sealed class InvestigateView : UserControl
         setupStack.Children.Add(fields);
         setupStack.Children.Add(toolbar);
 
-        var planCard = Palette.Card(Palette.Stack(10));
-        var planStack = (StackPanel)planCard.Child!;
-        planStack.Children.Add(Palette.Label("Plan and result", 14, Palette.Text, FontWeight.SemiBold));
-        planStack.Children.Add(new ScrollViewer
-        {
-            Content = _plan,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
-        });
-
-        var evidenceCard = Palette.Card(Palette.Stack(10));
-        var evidenceStack = (StackPanel)evidenceCard.Child!;
-        evidenceStack.Children.Add(Palette.Label("Evidence", 14, Palette.Text, FontWeight.SemiBold));
-        evidenceStack.Children.Add(new ScrollViewer
-        {
-            Content = _evidence,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
-        });
+        // Grids, not StackPanels: a StackPanel measures its children with unbounded
+        // height, so a ScrollViewer inside one never scrolls — it just grows past the card.
+        var planCard = Palette.Card(HeaderAndScroll("Plan and result", _plan));
+        var evidenceCard = Palette.Card(HeaderAndScroll("Evidence", _evidence));
 
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 20 };
         columns.Children.Add(planCard);
@@ -141,6 +128,21 @@ internal sealed class InvestigateView : UserControl
 
         Content = layout;
         SetBusy(false);
+    }
+
+    private static Grid HeaderAndScroll(string title, Control body)
+    {
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 10 };
+        grid.Children.Add(Palette.Label(title, 14, Palette.Text, FontWeight.SemiBold));
+
+        var scroll = new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
+        Grid.SetRow(scroll, 1);
+        grid.Children.Add(scroll);
+        return grid;
     }
 
     private async Task StartAsync()
