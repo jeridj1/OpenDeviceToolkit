@@ -27,6 +27,9 @@ public sealed class InvestigationSession
 
     public List<Experiment> Experiments { get; set; } = new();
 
+    /// <summary>Claims about the target and the verdict the ledger currently supports for each.</summary>
+    public List<Hypothesis> Hypotheses { get; set; } = new();
+
     public Experiment? NextProposed => Experiments.FirstOrDefault(experiment => experiment.State == ExperimentState.Proposed);
 
     public bool IsFinished => NextProposed is null;
@@ -47,6 +50,7 @@ public sealed class InvestigationSession
         };
 
         session.Experiments.AddRange(InvestigationPlanner.Build(session.Objective, session.TargetDescription, availability));
+        session.Hypotheses.AddRange(HypothesisCatalog.Form(session.TargetDescription));
 
         session.Evidence.Add(
             EvidenceKind.OperatorStatement,
@@ -159,6 +163,24 @@ public sealed class InvestigationSession
         }
         builder.AppendLine();
 
+        builder.AppendLine("## Hypotheses");
+        builder.AppendLine();
+        if (Hypotheses.Count == 0)
+        {
+            builder.AppendLine("No hypotheses have been formed yet.");
+        }
+        else
+        {
+            foreach (var hypothesis in Hypotheses)
+            {
+                var flag = hypothesis.NeedsConfirmation ? "Supported (needs confirmation)" : hypothesis.State.ToString();
+                builder.AppendLine(
+                    $"- **[{flag}]** {hypothesis.Claim} — {hypothesis.Reasoning} " +
+                    $"(supporting: {hypothesis.SupportingEvidence.Count}, contradicting: {hypothesis.ContradictingEvidence.Count})");
+            }
+        }
+        builder.AppendLine();
+
         builder.AppendLine("## Experiments");
         builder.AppendLine();
         foreach (var experiment in Experiments)
@@ -177,17 +199,20 @@ public sealed class InvestigationSession
 
         var open = Experiments.Where(experiment => !experiment.IsFinished).ToList();
         var blocked = Experiments.Where(experiment => experiment.State == ExperimentState.Blocked).ToList();
+        var unresolved = Hypotheses.Where(hypothesis => !hypothesis.IsResolved).ToList();
 
         builder.AppendLine("## What is needed next");
         builder.AppendLine();
-        if (open.Count == 0 && blocked.Count == 0)
+        if (open.Count == 0 && blocked.Count == 0 && unresolved.Count == 0)
         {
-            builder.AppendLine("Every planned experiment has finished. The next step is to form a hypothesis from the evidence above and design an experiment that distinguishes it from the alternatives.");
+            builder.AppendLine("Every planned experiment has finished and every hypothesis is decided by the recorded evidence. Read the hypotheses and observations above before drawing a conclusion.");
         }
         else
         {
             foreach (var experiment in blocked.Concat(open))
                 builder.AppendLine($"- {experiment.Title}: {experiment.Outcome ?? "not run yet"}");
+            foreach (var hypothesis in unresolved)
+                builder.AppendLine($"- Open hypothesis: {hypothesis.Claim} — {hypothesis.Reasoning}");
         }
 
         return builder.ToString();

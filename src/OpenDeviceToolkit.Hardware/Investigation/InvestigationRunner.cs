@@ -47,6 +47,9 @@ public sealed class InvestigationRunner
 
     private const int ResearchFindingLimit = 6;
 
+    /// <summary>Upper bound on experiments the selector may add in one run, so a loop can never run forever.</summary>
+    private const int MaxSelectedExperiments = 16;
+
     private readonly InvestigationSession _session;
     private readonly IRp2040Controller? _controller;
     private readonly ResearchEngine? _research;
@@ -71,22 +74,31 @@ public sealed class InvestigationRunner
     public static InstrumentAvailability DetectAvailability() =>
         new(UsbDeviceEnumerator.IsSupported, SerialRp2040Controller.GetCandidatePorts().Count > 0);
 
-    /// <summary>Runs the next proposed experiment, or returns null when the plan is finished.</summary>
+    /// <summary>
+    /// Runs the next proposed experiment, or returns null when the planned steps
+    /// are finished and no open hypothesis has an experiment left that can test it.
+    /// </summary>
     public async Task<ExperimentRunResult?> RunNextAsync(CancellationToken cancellationToken = default)
     {
-        var next = _session.NextProposed;
+        EnsureHypotheses();
+        HypothesisEvaluator.Evaluate(_session.Hypotheses, _session.Evidence);
+
+        var next = NextExperiment();
         return next is null
             ? null
             : await RunAsync(next, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Runs every remaining experiment in order. Blocked steps are recorded and
-    /// the run continues, so an investigation without hardware still produces the
-    /// full set of reasons and requirements.
+    /// Runs every remaining experiment in order, then every experiment the
+    /// selector adds from the still-open hypotheses. Blocked steps are recorded
+    /// and the run continues, so an investigation without hardware still
+    /// produces the full set of reasons and requirements.
     /// </summary>
     public async Task<IReadOnlyList<ExperimentRunResult>> RunAllReadOnlyAsync(CancellationToken cancellationToken = default)
     {
+        EnsureHypotheses();
+
         var results = new List<ExperimentRunResult>();
         var attempted = new HashSet<string>(StringComparer.Ordinal);
 
@@ -94,7 +106,9 @@ public sealed class InvestigationRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var next = _session.NextProposed;
+            HypothesisEvaluator.Evaluate(_session.Hypotheses, _session.Evidence);
+
+            var next = NextExperiment();
             if (next is null)
                 break;
 
@@ -110,6 +124,42 @@ public sealed class InvestigationRunner
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// The next experiment to run: the next planned step if one is left,
+    /// otherwise the best proposal from the open hypotheses. A selected
+    /// experiment is added to the session so it is saved and reported like any
+    /// other step.
+    /// </summary>
+    private Experiment? NextExperiment()
+    {
+        var next = _session.NextProposed;
+        if (next is not null)
+            return next;
+
+        EnsureHypotheses();
+
+        if (_session.Experiments.Count(experiment => experiment.TestsHypotheses.Count > 0) >= MaxSelectedExperiments)
+            return null;
+
+        var proposal = NextExperimentSelector.Select(_session, SelectionAvailability());
+        if (proposal is null)
+            return null;
+
+        _session.Experiments.Add(proposal.Experiment);
+        return proposal.Experiment;
+    }
+
+    /// <summary>What the injected components can really do in this runner instance.</summary>
+    private InstrumentAvailability SelectionAvailability() =>
+        new(UsbInventory: _usb is not null && UsbDeviceEnumerator.IsSupported, PicoBridge: _controller is not null);
+
+    /// <summary>Gives a session loaded from before hypotheses existed the standard set of claims.</summary>
+    private void EnsureHypotheses()
+    {
+        if (_session.Hypotheses.Count == 0)
+            _session.Hypotheses.AddRange(HypothesisCatalog.Form(_session.TargetDescription));
     }
 
     private async Task<ExperimentRunResult> RunAsync(Experiment experiment, CancellationToken cancellationToken)
@@ -171,6 +221,9 @@ public sealed class InvestigationRunner
                 ["risk"] = experiment.Risk.ToString()
             },
             new[] { "experiment", experiment.Kind.ToString() });
+
+        // Keep every hypothesis verdict current so the next selection sees the new evidence.
+        HypothesisEvaluator.Evaluate(_session.Hypotheses, _session.Evidence);
 
         return new ExperimentRunResult(experiment, outcome.Executed, outcome.Ok, outcome.Message);
     }

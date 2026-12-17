@@ -40,8 +40,8 @@ two disagree, the code wins, and this file should be corrected.
 
 | Capability | Status | Note |
 |---|---|---|
-| Autonomous hypothesis formation | Scaffolding | Hypotheses were mapped from search-result titles; nothing synthesises a mechanism or a predicted observation |
-| Adaptive next-experiment selection | Absent | The plan is ordered, not re-planned from evidence |
+| Autonomous hypothesis formation | Partial | A fixed catalogue of read-only claims (supply limit, USB presence, UART, periodic signal) is formed per session; nothing yet synthesises a novel mechanism from evidence or research |
+| Adaptive next-experiment selection | Working | `Core/Investigation/NextExperimentSelector`: one experiment is chosen by the number of open hypotheses it can settle, with a prerequisite bonus and a single confirming repeat for weak matches. The runner adds it when the opening plan is exhausted |
 | Signal analysis (edges, baud, framing, protocol candidates) | Working | `Core/Analysis`: edge/run timing, periodicity, baud estimation scored by UART framing validity, 8N1 decode, protocol candidates. Tested on synthetic waveforms. One line at a time, so SPI/I²C framing is not attempted yet |
 | Multi-pin correlation | Absent | Firmware captures one pin per command, sequentially, so SPI/I²C cannot be correlated |
 | Pull-ups / open-drain support | Absent | Firmware is high-impedance input only |
@@ -53,7 +53,7 @@ two disagree, the code wins, and this file should be corrected.
 | Universal browser interface discovery | Partial | Accessibility tree and DOM fallbacks exist per call; no profile, scoring or rediscovery confidence |
 | Visual (screenshot) recognition | Absent | No OCR, no vision model, no layout inference |
 | AI continuation briefs and context transfer | Absent | Sessions persist; nothing summarises for a new conversation |
-| Hypothesis state machine, contradiction detection | Absent | — |
+| Hypothesis state machine, contradiction detection | Working | `Core/Investigation/HypothesisEvaluator`: Proposed → Supported / Contradicted / Inconclusive recomputed from the ledger after every experiment; only observed or inferred entries count, never reported claims |
 | Investigation memory independent of the AI | Working | The session and ledger are ODT-owned files |
 | Fixture / switching hardware | Absent | The only route to automated pin exploration |
 | Windows GUI and installer verification | Unverified | Never executed on Windows in this workspace |
@@ -73,8 +73,9 @@ Yes, structurally. Core has no UI dependency, the instrument sits behind
 `IRp2040Controller`, risk gating is centralised, the firmware advertises its own
 capabilities in `HELLO`, and sessions serialise. What was missing was a spine:
 an evidence ledger, experiments as data, an evaluator, and wiring as first-class
-data. The first two and part of the fourth now exist; the evaluator and adaptive
-planning do not.
+data. All four now exist: the evaluator (hypothesis verdicts over the ledger) and
+adaptive selection (next experiment by discriminating value) were added after the
+first two.
 
 ## 5. What runs comfortably on the target hardware
 
@@ -137,8 +138,8 @@ and health.
 
 1. Evidence ledger, experiment model, real executor, Investigate screen. **Done.**
 2. Signal analysis library (pure C#, synthetic-waveform tests). **Done.**
-3. Hypothesis state machine and next-experiment selection over the ledger. **Next.**
-4. Browser AI as a provider, continuation briefs, profile-based interface discovery.
+3. Hypothesis state machine and next-experiment selection over the ledger. **Done.**
+4. Browser AI as a provider, continuation briefs, profile-based interface discovery. **Next.**
 5. Firmware 0.4: simultaneous multi-pin capture, pull-ups, deeper captures.
 6. Fixture / switching hardware for automated pin exploration.
 

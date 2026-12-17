@@ -38,6 +38,7 @@ internal sealed class InvestigateView : UserControl
     };
 
     private readonly TextBlock _plan = Palette.Label("No investigation yet.", 12);
+    private readonly TextBlock _hypotheses = Palette.Label("Hypotheses appear here after an investigation starts.", 12);
     private readonly TextBlock _evidence = Palette.Label("Evidence is recorded here as it is collected.", 12);
     private readonly TextBlock _status = Palette.Label(string.Empty, 12, Palette.Muted);
 
@@ -105,11 +106,14 @@ internal sealed class InvestigateView : UserControl
         // Grids, not StackPanels: a StackPanel measures its children with unbounded
         // height, so a ScrollViewer inside one never scrolls — it just grows past the card.
         var planCard = Palette.Card(HeaderAndScroll("Plan and result", _plan));
+        var hypothesisCard = Palette.Card(HeaderAndScroll("Hypotheses", _hypotheses));
         var evidenceCard = Palette.Card(HeaderAndScroll("Evidence", _evidence));
 
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 20 };
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("1.1*,1*,1.2*"), ColumnSpacing = 20 };
         columns.Children.Add(planCard);
-        Grid.SetColumn(evidenceCard, 1);
+        Grid.SetColumn(hypothesisCard, 1);
+        columns.Children.Add(hypothesisCard);
+        Grid.SetColumn(evidenceCard, 2);
         columns.Children.Add(evidenceCard);
 
         var layout = new Grid
@@ -207,7 +211,7 @@ internal sealed class InvestigateView : UserControl
         {
             var result = await _runner.RunNextAsync();
             _status.Text = result is null
-                ? "Every planned experiment has finished. The next step is to form a hypothesis from the evidence and design a test for it."
+                ? "No experiment is left that can add information. Read the hypothesis verdicts and the evidence before drawing a conclusion."
                 : $"{result.Experiment.Title}: {result.Experiment.State} — {result.Message}";
 
             Render();
@@ -347,6 +351,7 @@ internal sealed class InvestigateView : UserControl
             return;
 
         _plan.Text = DescribePlan(_session);
+        _hypotheses.Text = DescribeHypotheses(_session);
         _evidence.Text = DescribeEvidence(_session);
     }
 
@@ -376,6 +381,34 @@ internal sealed class InvestigateView : UserControl
 
         return builder.ToString().TrimEnd();
     }
+
+    private static string DescribeHypotheses(InvestigationSession session)
+    {
+        if (session.Hypotheses.Count == 0)
+            return "No hypotheses have been formed yet.";
+
+        var builder = new StringBuilder();
+        foreach (var hypothesis in session.Hypotheses)
+        {
+            var flag = hypothesis.NeedsConfirmation ? "NEEDS CONFIRMATION" : Mark(hypothesis.State);
+            builder.AppendLine($"[{flag}] {hypothesis.Claim}");
+            if (!string.IsNullOrWhiteSpace(hypothesis.Reasoning))
+                builder.AppendLine("    " + hypothesis.Reasoning);
+            builder.AppendLine($"    support: {hypothesis.SupportingEvidence.Count}  ·  against: {hypothesis.ContradictingEvidence.Count}");
+            builder.AppendLine();
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    private static string Mark(HypothesisState state) => state switch
+    {
+        HypothesisState.Proposed => "PROPOSED",
+        HypothesisState.Supported => "SUPPORTED",
+        HypothesisState.Contradicted => "CONTRADICTED",
+        HypothesisState.Inconclusive => "INCONCLUSIVE",
+        _ => "?"
+    };
 
     private static string DescribeEvidence(InvestigationSession session)
     {
@@ -409,8 +442,8 @@ internal sealed class InvestigateView : UserControl
     {
         var ready = !busy && _session is not null;
         _start.IsEnabled = !busy;
-        _next.IsEnabled = ready && !(_session?.IsFinished ?? true);
-        _all.IsEnabled = ready && !(_session?.IsFinished ?? true);
+        _next.IsEnabled = ready;
+        _all.IsEnabled = ready;
         _save.IsEnabled = ready;
         _load.IsEnabled = !busy;
     }

@@ -65,6 +65,9 @@ public sealed class Experiment
     /// <summary>The observation this experiment should produce, stated before it runs.</summary>
     public List<string> Expects { get; set; } = new();
 
+    /// <summary>Ids of the hypotheses this experiment was selected to test, empty for opening-plan steps.</summary>
+    public List<string> TestsHypotheses { get; set; } = new();
+
     public ExperimentState State { get; set; } = ExperimentState.Proposed;
     public string? Outcome { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

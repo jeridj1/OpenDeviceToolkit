@@ -41,8 +41,8 @@ Read-only, evidence-based, and visible in the desktop app. See `docs/ARCHITECTUR
 - [x] Real executor in place of the placeholder stepper; a step that cannot run is blocked with a reason, never reported as done
 - [x] Investigate screen in the Avalonia desktop app (start, run one, run all safe, save report, reload)
 - [x] Investigation session records and reports saved to the workspace
-- [ ] Hypothesis state machine over the evidence (supported / contradicted / inconclusive)
-- [ ] Next-experiment selection by discriminating value
+- [x] Hypothesis state machine over the evidence (supported / contradicted / inconclusive)
+- [x] Next-experiment selection by discriminating value
 - [x] Signal analysis library: edge timing, baud estimation, framing validity, protocol candidates
 - [ ] Firmware 0.4: simultaneous multi-pin capture, pull-ups, deeper captures
 - [ ] Browser AI as an `IAiProvider`, with continuation briefs for a new conversation
