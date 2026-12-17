@@ -13,6 +13,15 @@ All notable changes to Open Device Toolkit are documented here.
 - `src/OpenDeviceToolkit.Desktop`: a new **Investigate** screen (the first section). State an objective and a target, get a read-only plan with the exact connections and preflight checks, run one step or all of them, watch the evidence accumulate, save the report, and reload the most recent saved investigation. The Desktop project now references `OpenDeviceToolkit.Hardware`, which it previously did not.
 - `docs/ARCHITECTURAL_ASSESSMENT.md`: the assessment of the repository against the expanded autonomous-investigation vision, distinguishing working capability from scaffolding and absent features.
 
+#### Signal analysis (`Core/Analysis`, pure C#)
+- `LogicTrace`: one digital line as samples plus sample rate, with a glitch filter that absorbs single-sample spikes before analysis.
+- `SignalAnalyzer`: edge counts, shortest/longest run, high fraction, idle detection, and periodicity (frequency, jitter, duty cycle) from rising-edge intervals.
+- `UartDecoder`: midpoint-sampled asynchronous serial decoder (5–9 data bits, parity, 1–2 stop bits, either idle level). A frame only counts as valid when its stop bit is idle again (and parity matches). Produces printable text.
+- `BaudEstimator`: estimates baud in two stages — a raw value from run lengths inside the active region, then every standard rate the sample rate can resolve plus that raw value is decoded and scored by framing validity. Returns nothing when no candidate produces a valid frame.
+- `SignalInvestigator`: runs the above on a trace and returns ranked protocol candidates with confidence, reasoning and structured values: **UART** (baud, frames, errors, text), **Periodic digital signal (clock or PWM)**, or **Unclassified digital activity**.
+- `Hardware/Investigation/InvestigationRunner`: a logic capture now records a second evidence entry, `SignalAnalysis`, with standing **Inferred**, so interpretation is kept separate from the observed samples. Run outcomes state the verdict.
+- `EvidenceKind.SignalAnalysis` added at the end of the enum (existing saved sessions still load).
+
 #### Desktop app (Linux and Windows, one codebase)
 - `src/OpenDeviceToolkit.Desktop`: an Avalonia 11 desktop application, published once for both platforms. Screens: Photo analysis (drives the free web AI through `WebAiBridge` and writes a report), Voice & intake (records, transcribes with the local Whisper model, parses the goal), Devices (ADB scan/inspect, USB inventory), Reports (workspace list) and Settings (paths, one-time browser sign-in, environment check).
 - The installers embed it as `desktop/`; the Linux application launcher and the Windows Start Menu shortcut now start it, with `odt` kept for scripting. `scripts/build-release.sh` publishes it for both runtimes and `scripts/build-installer.sh` accepts `--desktop`.

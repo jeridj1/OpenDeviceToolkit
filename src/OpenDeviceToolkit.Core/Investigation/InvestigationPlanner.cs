@@ -93,7 +93,7 @@ public static class InvestigationPlanner
                     "Level shifting in place if the target runs above 3.3 V",
                     "Signal point identified; if not, measure candidate points one at a time"
                 },
-                Expects = { "sample count, edge count and pulse widths over a 10 ms window" }
+                Expects = { "sample and edge counts over a 10 ms window, pulse widths, estimated baud or frequency, and protocol candidates" }
             });
         }
 

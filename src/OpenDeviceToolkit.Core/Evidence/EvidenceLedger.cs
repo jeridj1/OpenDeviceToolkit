@@ -10,7 +10,10 @@ public enum EvidenceKind
     ResearchFinding,
     OperatorStatement,
     ExperimentOutcome,
-    Note
+    Note,
+
+    /// <summary>Interpretation of a capture (edge timing, baud, protocol candidates). Always inferred.</summary>
+    SignalAnalysis
 }
 
 /// <summary>

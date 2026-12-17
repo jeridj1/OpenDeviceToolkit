@@ -43,7 +43,7 @@ Read-only, evidence-based, and visible in the desktop app. See `docs/ARCHITECTUR
 - [x] Investigation session records and reports saved to the workspace
 - [ ] Hypothesis state machine over the evidence (supported / contradicted / inconclusive)
 - [ ] Next-experiment selection by discriminating value
-- [ ] Signal analysis library: edge timing, baud estimation, framing validity, protocol candidates
+- [x] Signal analysis library: edge timing, baud estimation, framing validity, protocol candidates
 - [ ] Firmware 0.4: simultaneous multi-pin capture, pull-ups, deeper captures
 - [ ] Browser AI as an `IAiProvider`, with continuation briefs for a new conversation
 - [ ] Fixture / switching hardware for automated pin exploration

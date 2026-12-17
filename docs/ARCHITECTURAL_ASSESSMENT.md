@@ -42,7 +42,7 @@ two disagree, the code wins, and this file should be corrected.
 |---|---|---|
 | Autonomous hypothesis formation | Scaffolding | Hypotheses were mapped from search-result titles; nothing synthesises a mechanism or a predicted observation |
 | Adaptive next-experiment selection | Absent | The plan is ordered, not re-planned from evidence |
-| Signal analysis (edges, baud, framing, protocol candidates) | Absent | Only an edge count and pulse-width statistic inside the runner |
+| Signal analysis (edges, baud, framing, protocol candidates) | Working | `Core/Analysis`: edge/run timing, periodicity, baud estimation scored by UART framing validity, 8N1 decode, protocol candidates. Tested on synthetic waveforms. One line at a time, so SPI/I²C framing is not attempted yet |
 | Multi-pin correlation | Absent | Firmware captures one pin per command, sequentially, so SPI/I²C cannot be correlated |
 | Pull-ups / open-drain support | Absent | Firmware is high-impedance input only |
 | Capture depth | Limited | 1024 words (32 768 samples) per capture |
@@ -136,8 +136,8 @@ and health.
 ## 9. Development sequence
 
 1. Evidence ledger, experiment model, real executor, Investigate screen. **Done.**
-2. Signal analysis library (pure C#, synthetic-waveform tests). **Next.**
-3. Hypothesis state machine and next-experiment selection over the ledger.
+2. Signal analysis library (pure C#, synthetic-waveform tests). **Done.**
+3. Hypothesis state machine and next-experiment selection over the ledger. **Next.**
 4. Browser AI as a provider, continuation briefs, profile-based interface discovery.
 5. Firmware 0.4: simultaneous multi-pin capture, pull-ups, deeper captures.
 6. Fixture / switching hardware for automated pin exploration.

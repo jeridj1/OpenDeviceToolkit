@@ -1,5 +1,6 @@
 using System.Globalization;
 using OpenDeviceToolkit.Core;
+using OpenDeviceToolkit.Core.Analysis;
 using OpenDeviceToolkit.Core.Evidence;
 using OpenDeviceToolkit.Core.Investigation;
 using OpenDeviceToolkit.Core.Research;
@@ -422,63 +423,59 @@ public sealed class InvestigationRunner
         if (capture.Samples.Count == 0)
             return StepOutcome.Failure("The capture came back empty.");
 
-        var transitions = 0;
-        var high = 0;
-        var shortestRun = int.MaxValue;
-        var run = 0;
-        var previous = capture.Samples[0].PinStates[0];
+        // The analysers are pure and synchronous: they turn the captured samples
+        // into measurements and protocol candidates without touching hardware.
+        var trace = new LogicTrace(
+            capture.Samples.Select(sample => sample.PinStates[0]).ToArray(),
+            capture.SampleRateHz);
+        var analysis = SignalInvestigator.Analyze(trace);
+        var summary = analysis.Summary;
 
-        foreach (var sample in capture.Samples)
-        {
-            var state = sample.PinStates[0];
-            if (state)
-                high++;
-
-            if (state == previous)
-            {
-                run++;
-                continue;
-            }
-
-            transitions++;
-            shortestRun = Math.Min(shortestRun, run + 1);
-            run = 0;
-            previous = state;
-        }
-
-        if (shortestRun == int.MaxValue)
-            shortestRun = capture.Samples.Count;
-
-        var highFraction = high / (double)capture.Samples.Count;
         var source = _controller is MockRp2040Controller ? MockSource : InstrumentSource;
         var windowMs = capture.Duration.TotalMilliseconds;
+
+        var data = analysis.ToEvidenceData();
+        data["pin"] = SignalPin.ToString(CultureInfo.InvariantCulture);
+        data["samples"] = capture.Samples.Count.ToString(CultureInfo.InvariantCulture);
+        data["rate_hz"] = capture.SampleRateHz.ToString(CultureInfo.InvariantCulture);
+        data["window_ms"] = windowMs.ToString("0.###", CultureInfo.InvariantCulture);
+        data["transitions"] = summary.EdgeCount.ToString(CultureInfo.InvariantCulture);
+        data["high_fraction"] = summary.HighFraction.ToString("0.###", CultureInfo.InvariantCulture);
+        data["shortest_run_samples"] = summary.ShortestRunSamples.ToString(CultureInfo.InvariantCulture);
+        data["voltage"] = volts.ToString("0.###", CultureInfo.InvariantCulture);
 
         _session.Evidence.Add(
             EvidenceKind.LogicCapture,
             $"Logic activity on GP{SignalPin}",
             $"{capture.Samples.Count} samples at {capture.SampleRateHz} Hz ({windowMs.ToString("0.0", CultureInfo.InvariantCulture)} ms): " +
-            $"{transitions} edge(s), {highFraction:P0} of the window high, shortest run {shortestRun} sample(s).",
+            $"{summary.EdgeCount} edge(s), {summary.HighFraction:P0} of the window high, shortest run {summary.ShortestRunSamples} sample(s).",
             source,
             EvidenceStanding.Observed,
-            new Dictionary<string, string>
-            {
-                ["pin"] = SignalPin.ToString(CultureInfo.InvariantCulture),
-                ["samples"] = capture.Samples.Count.ToString(CultureInfo.InvariantCulture),
-                ["rate_hz"] = capture.SampleRateHz.ToString(CultureInfo.InvariantCulture),
-                ["window_ms"] = windowMs.ToString("0.###", CultureInfo.InvariantCulture),
-                ["transitions"] = transitions.ToString(CultureInfo.InvariantCulture),
-                ["high_fraction"] = highFraction.ToString("0.###", CultureInfo.InvariantCulture),
-                ["shortest_run_samples"] = shortestRun.ToString(CultureInfo.InvariantCulture),
-                ["voltage"] = volts.ToString("0.###", CultureInfo.InvariantCulture)
-            },
+            data,
             new[] { "electrical", "signal" });
 
-        if (transitions == 0)
+        if (!summary.IsIdle)
+        {
+            // Interpretation is recorded separately from the observation so a
+            // candidate protocol is never mistaken for something measured.
+            _session.Evidence.Add(
+                EvidenceKind.SignalAnalysis,
+                $"Signal analysis on GP{SignalPin}",
+                analysis.Verdict,
+                source,
+                EvidenceStanding.Inferred,
+                analysis.ToEvidenceData(),
+                new[] { "electrical", "signal", "analysis" });
+        }
+
+        if (summary.IsIdle)
         {
             _session.Evidence.Add(
                 EvidenceKind.Note,
                 $"GP{SignalPin} was idle",
-                $"The line held a constant {(high > 0 ? "high" : "low")} level for the whole window. Either nothing is driving it, the device is asleep or waiting for a trigger, " +
+                $"The line held a constant {(summary.IdleLevel ? "high" : "low")} level for the whole window" +
+                (summary.GlitchesRemoved > 0 ? $" apart from {summary.GlitchesRemoved} single-sample glitch(es) ignored by analysis" : string.Empty) +
+                ". Either nothing is driving it, the device is asleep or waiting for a trigger, " +
                 "or this is the wrong point to watch. Observing a second candidate point is the next useful step.",
                 source,
                 EvidenceStanding.Inferred,
@@ -486,7 +483,7 @@ public sealed class InvestigationRunner
         }
 
         return StepOutcome.Success(
-            $"{transitions} edge(s) in {windowMs.ToString("0.0", CultureInfo.InvariantCulture)} ms on GP{SignalPin}.");
+            $"{summary.EdgeCount} edge(s) in {windowMs.ToString("0.0", CultureInfo.InvariantCulture)} ms on GP{SignalPin}. {analysis.Verdict}");
     }
 
     // ------------------------------------------------------------ helpers

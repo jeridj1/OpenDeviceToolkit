@@ -159,6 +159,33 @@ public sealed class InvestigationRunnerTests
     }
 
     [Fact]
+    public async Task Signal_analysis_is_recorded_as_inferred_evidence()
+    {
+        var session = InvestigationSession.Create("see what it does", "unknown board", RiskLevel.ReadOnly, new InstrumentAvailability(UsbInventory: false, PicoBridge: true));
+        using var controller = new MockRp2040Controller();
+        var runner = new InvestigationRunner(session, controller);
+
+        await runner.RunAllReadOnlyAsync();
+
+        // The mock produces a synthetic ~1 kHz square wave, so the analysis must
+        // call it periodic and must not mistake it for a UART stream.
+        var analysis = Assert.Single(session.Evidence.OfKind(EvidenceKind.SignalAnalysis));
+        Assert.Equal(EvidenceStanding.Inferred, analysis.Standing);
+        Assert.Contains("Periodic", analysis.Data["top_candidate"]);
+        Assert.Equal("1000", analysis.Data["frequency_hz"]);
+        Assert.Equal("true", analysis.Data["periodic"]);
+        Assert.DoesNotContain("uart_baud", analysis.Data.Keys);
+
+        var capture = Assert.Single(session.Evidence.OfKind(EvidenceKind.LogicCapture));
+        Assert.Equal(EvidenceStanding.Observed, capture.Standing);
+        Assert.Contains("analysis", analysis.Tags);
+        Assert.Contains("signal", capture.Tags);
+
+        var observation = session.Experiments.First(experiment => experiment.Kind == ExperimentKind.CaptureLogic);
+        Assert.Contains("Periodic", observation.Outcome!);
+    }
+
+    [Fact]
     public async Task Signal_observation_is_blocked_until_a_voltage_is_known()
     {
         var session = new InvestigationSession { Envelope = RiskLevel.ReadOnly };
